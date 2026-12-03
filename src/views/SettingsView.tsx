@@ -1,6 +1,19 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Building2, Download, Shield, Upload } from 'lucide-react';
 import { PortalProfile, PortalSnapshot } from '../types';
+
+function sanitizeJsonObject<T>(val: T): T {
+  if (Array.isArray(val)) return val.map(sanitizeJsonObject) as unknown as T;
+  if (val !== null && typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      out[k] = sanitizeJsonObject(v);
+    }
+    return out as T;
+  }
+  return val;
+}
 
 interface SettingsViewProps {
   snapshot: PortalSnapshot;
@@ -17,6 +30,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [profile, setProfile] = useState<PortalProfile>(snapshot.profile);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setProfile(snapshot.profile);
+  }, [snapshot.profile]);
 
   const handleField = (field: keyof PortalProfile, value: string) => {
     const next = { ...profile, [field]: value };
@@ -38,11 +55,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 950 * 1024) {
+      onNotify('Yedek dosyası çok büyük (maksimum 950 KB).');
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as PortalSnapshot;
-      if (!parsed.finance || !parsed.inventory || !parsed.listings) {
-        onNotify('Geçersiz yedek dosyası.');
+      const raw = JSON.parse(text) as PortalSnapshot;
+      const parsed = sanitizeJsonObject(raw);
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        typeof parsed.finance !== 'object' ||
+        typeof parsed.invoicesAndCosts !== 'object' ||
+        typeof parsed.profitAnalysis !== 'object' ||
+        !Array.isArray(parsed.inventory) ||
+        !Array.isArray(parsed.listings) ||
+        !Array.isArray(parsed.channelPricing) ||
+        !Array.isArray(parsed.monthlySales)
+      ) {
+        onNotify('Geçersiz veya eksik yedek dosyası.');
         return;
       }
       await onRestoreBackup(parsed);

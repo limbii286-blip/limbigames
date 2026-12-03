@@ -14,17 +14,29 @@ rules_version = '2';
 //
 // 1. Collection: portal_state
 //    Document ID: main (/portal_state/main)
-//    Purpose: Stores the Limbigames Kontrol Paneli operational state payload
-//             (version, lastUpdatedLabel, lastSavedAt, profile, finance,
-//              inventory, listings, channelPricing, monthlySales,
-//              tiflisSummaryNotes, profitAnalysis, invoicesAndCosts).
-//    Access: Read and write permitted ONLY for the authorized internal admin UID.
+//    Fields:
+//      - finance: map (required) - cash, pending channels, investments, expenses, cards
+//      - inventory: list (required, max 5000) - Sakarya / İzmir inventory items
+//      - listings: list (required, max 5000) - listing catalog items
+//      - monthlySales: list (required, max 500) - monthly sales sheets
+//      - invoicesAndCosts: map (required) - invoice headers, lines, manual costs
+//      - lastSavedAt: string (required, max 64 chars) - ISO timestamp string
+//      - version: number (optional) - schema/snapshot version
+//      - lastUpdatedLabel: string (optional, max 64 chars) - localized display timestamp
+//      - profile: map (optional) - portal profile metadata
+//      - channelPricing: list (optional, max 5000) - channel pricing matrix
+//      - tiflisSummaryNotes: list (optional, max 500) - summary notes
+//      - profitAnalysis: map (optional) - sale cost rows and batch ROI
+//    Access: Get, create, and update permitted ONLY for the authorized internal
+//            admin UID with schema/type validation. Delete is denied server-side.
 //            All other document IDs in portal_state are denied.
 //
 // 2. Collection: portal_assets
 //    Document ID: images (/portal_assets/images)
-//    Purpose: Stores portal image asset references/data managed by the admin.
-//    Access: Read and write permitted ONLY for the authorized internal admin UID.
+//    Fields:
+//      - logoUrl: string (required, max 600000 chars) - portal logo URL or data URI
+//    Access: Get, create, and update permitted ONLY for the authorized internal
+//            admin UID with strict key/type/size validation. Delete is denied.
 //            All other document IDs in portal_assets are denied.
 //
 // All other collections, documents, and subcollections are explicitly denied.
@@ -49,18 +61,85 @@ service cloud.firestore {
         request.auth.uid == 'fRALX6vrrpcr3jEHrWHVdPJtjzB3';
     }
 
+    // Validate required fields exist on the incoming document.
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate the incoming document contains only allowed fields.
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate /portal_state/main payload structure, types, and bounds.
+    function isValidPortalState(data) {
+      return data is map &&
+        hasRequiredFields(data, [
+          'finance',
+          'inventory',
+          'listings',
+          'monthlySales',
+          'invoicesAndCosts',
+          'lastSavedAt'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'version',
+          'lastUpdatedLabel',
+          'lastSavedAt',
+          'profile',
+          'finance',
+          'inventory',
+          'listings',
+          'channelPricing',
+          'monthlySales',
+          'tiflisSummaryNotes',
+          'profitAnalysis',
+          'invoicesAndCosts'
+        ]) &&
+        data.finance is map &&
+        data.inventory is list && data.inventory.size() <= 5000 &&
+        data.listings is list && data.listings.size() <= 5000 &&
+        data.monthlySales is list && data.monthlySales.size() <= 500 &&
+        data.invoicesAndCosts is map &&
+        data.lastSavedAt is string &&
+        data.lastSavedAt.size() > 0 &&
+        data.lastSavedAt.size() <= 64 &&
+        (!('version' in data) || data.version is number) &&
+        (!('lastUpdatedLabel' in data) || (data.lastUpdatedLabel is string && data.lastUpdatedLabel.size() <= 64)) &&
+        (!('profile' in data) || data.profile is map) &&
+        (!('channelPricing' in data) || (data.channelPricing is list && data.channelPricing.size() <= 5000)) &&
+        (!('tiflisSummaryNotes' in data) || (data.tiflisSummaryNotes is list && data.tiflisSummaryNotes.size() <= 500)) &&
+        (!('profitAnalysis' in data) || data.profitAnalysis is map);
+    }
+
+    // Validate /portal_assets/images payload structure, type, and size.
+    function isValidPortalAssets(data) {
+      return data is map &&
+        hasOnlyAllowedFields(data, ['logoUrl']) &&
+        data.logoUrl is string &&
+        data.logoUrl.size() <= 600000;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
-    // Main portal state document: single-admin read/write only.
+    // Main portal state document: single-admin get/create/update with schema validation.
     match /portal_state/main {
-      allow read, write: if isAuthorizedAdmin();
+      allow get: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidPortalState(request.resource.data);
+      allow delete: if false;
     }
 
-    // Portal image assets document: single-admin read/write only.
+    // Portal image assets document: single-admin get/create/update with schema validation.
     match /portal_assets/images {
-      allow read, write: if isAuthorizedAdmin();
+      allow get: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && isValidPortalAssets(request.resource.data);
+      allow delete: if false;
     }
 
     // Default-deny catch-all: block all unauthenticated requests and all

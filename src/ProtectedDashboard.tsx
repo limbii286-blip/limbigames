@@ -54,6 +54,24 @@ const SettingsView = lazy(() =>
   import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
 
+function stripUndefined<T>(val: T): T {
+  if (Array.isArray(val)) {
+    return val.map(stripUndefined) as unknown as T;
+  }
+  if (val !== null && typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return val;
+}
+
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes inactivity lock
+
 export function ProtectedDashboard() {
   const [activeRoute, setActiveRoute] = useState<NavRoute>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -66,6 +84,7 @@ export function ProtectedDashboard() {
   const snapshotRef = useRef<PortalSnapshot | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isDirtyOrSavingRef = useRef(false);
 
   useEffect(() => {
     document.documentElement.lang = 'tr';
@@ -97,13 +116,16 @@ export function ProtectedDashboard() {
 
     getDoc(doc(db, 'portal_state', 'main'))
       .then((snap) => {
-        if (snap.exists()) apply(snap.data() as PortalSnapshot);
+        if (snap.exists() && !isDirtyOrSavingRef.current) {
+          apply(snap.data() as PortalSnapshot);
+        }
       })
       .catch(() => {});
 
     const unsub = onSnapshot(
       doc(db, 'portal_state', 'main'),
       (snap) => {
+        if (snap.metadata.hasPendingWrites || isDirtyOrSavingRef.current) return;
         if (snap.exists()) apply(snap.data() as PortalSnapshot);
       },
       () => {}
@@ -121,6 +143,55 @@ export function ProtectedDashboard() {
     return () => unsub();
   }, []);
 
+  // Preload lazy route chunks on idle so tab switches are instantaneous
+  useEffect(() => {
+    const preload = () => {
+      void import('./views/FinanceView');
+      void import('./views/InventoryView');
+      void import('./views/ListingsView');
+      void import('./views/ChannelPricingView');
+      void import('./views/MonthlySalesView');
+      void import('./views/SalesSummaryView');
+      void import('./views/ProfitAnalysisView');
+      void import('./views/BatchRoiView');
+      void import('./views/InvoicesCostView');
+      void import('./views/SettingsView');
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(preload, { timeout: 1500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(preload, 600);
+    return () => clearTimeout(t);
+  }, []);
+
+  // 30-minute inactivity auto-logout
+  useEffect(() => {
+    let idleTimer: ReturnType<typeof setTimeout>;
+    const resetIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        signOut(auth).catch(() => {});
+        window.history.replaceState(null, '', '/');
+      }, IDLE_TIMEOUT_MS);
+    };
+    resetIdle();
+    const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'scroll'];
+    for (const ev of events) {
+      window.addEventListener(ev, resetIdle, { passive: true });
+    }
+    return () => {
+      clearTimeout(idleTimer);
+      for (const ev of events) {
+        window.removeEventListener(ev, resetIdle);
+      }
+    };
+  }, []);
+
   const persistSnapshot = useCallback(async (next: PortalSnapshot) => {
     const now = new Date();
     const label = `${now.toLocaleDateString('tr-TR', {
@@ -128,21 +199,22 @@ export function ProtectedDashboard() {
       month: '2-digit',
       year: 'numeric',
     })}, ${now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
-    const stamped: PortalSnapshot = JSON.parse(
-      JSON.stringify({
-        ...next,
-        lastUpdatedLabel: label,
-        lastSavedAt: now.toISOString(),
-      })
-    );
+    const stamped: PortalSnapshot = stripUndefined({
+      ...next,
+      lastUpdatedLabel: label,
+      lastSavedAt: now.toISOString(),
+    });
     snapshotRef.current = stamped;
     setSnapshot(stamped);
+    isDirtyOrSavingRef.current = true;
     setSaveState('saving');
     try {
       await setDoc(doc(db, 'portal_state', 'main'), stamped);
       setSaveState('saved');
     } catch {
       setSaveState('idle');
+    } finally {
+      isDirtyOrSavingRef.current = false;
     }
   }, []);
 
@@ -150,6 +222,7 @@ export function ProtectedDashboard() {
     (next: PortalSnapshot) => {
       snapshotRef.current = next;
       setSnapshot(next);
+      isDirtyOrSavingRef.current = true;
       setSaveState('saving');
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = setTimeout(() => {
@@ -159,10 +232,18 @@ export function ProtectedDashboard() {
     [persistSnapshot]
   );
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     await signOut(auth);
     window.history.replaceState(null, '', '/');
-  };
+  }, []);
+
+  const handleOpenMobileMenu = useCallback(() => setMobileMenuOpen(true), []);
+  const handleCloseMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
+  const handleExportFullExcel = useCallback(() => {
+    if (!snapshotRef.current) return;
+    exportLimbigamesWorkbook(snapshotRef.current);
+    notify('Excel raporu indiriliyor...');
+  }, [notify]);
 
   const invSummary = useMemo(
     () => (snapshot ? computeInventory(snapshot.inventory) : { totalQty: 0, sakaryaQty: 0, izmirQty: 0 }),
@@ -323,7 +404,7 @@ export function ProtectedDashboard() {
         sakaryaQty={invSummary.sakaryaQty}
         izmirQty={invSummary.izmirQty}
         mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
+        onCloseMobile={handleCloseMobileMenu}
         managerName={snapshot.profile.managerName}
         managerRole={snapshot.profile.managerRole}
         logoUrl={logoUrl}
@@ -334,26 +415,24 @@ export function ProtectedDashboard() {
         <TopBar
           activeRoute={activeRoute}
           onNavigate={setActiveRoute}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenMobileMenu={handleOpenMobileMenu}
           snapshot={snapshot}
           saveState={saveState}
           lastSavedAt={snapshot.lastSavedAt}
-          onExportFullExcel={() => {
-            exportLimbigamesWorkbook(snapshot);
-            notify('Excel raporu indiriliyor...');
-          }}
+          onExportFullExcel={handleExportFullExcel}
           onLogout={handleLogout}
           onNotify={notify}
         />
 
-        <main className="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-8 max-w-[1600px] w-full mx-auto limbi-view-enter">
-          <Suspense
-            fallback={
-              <div className="p-12 text-center text-xs font-semibold text-slate-500">
-                Modül yükleniyor...
-              </div>
-            }
-          >
+        <main className="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-8 max-w-[1600px] w-full mx-auto">
+          <div key={activeRoute} className="limbi-view-enter">
+            <Suspense
+              fallback={
+                <div className="p-12 text-center text-xs font-semibold text-slate-500">
+                  Modül yükleniyor...
+                </div>
+              }
+            >
             {activeRoute === 'dashboard' && (
               <DashboardView
                 snapshot={snapshot}
@@ -434,13 +513,14 @@ export function ProtectedDashboard() {
               />
             )}
           </Suspense>
+          </div>
         </main>
       </div>
 
       <MobileBottomNav
         activeRoute={activeRoute}
         onNavigate={setActiveRoute}
-        onOpenMenu={() => setMobileMenuOpen(true)}
+        onOpenMenu={handleOpenMobileMenu}
       />
 
       {toast && (

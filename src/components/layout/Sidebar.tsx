@@ -76,7 +76,7 @@ const SidebarShell: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   );
 };
 
-export const Sidebar: React.FC<SidebarProps> = ({
+export const Sidebar: React.FC<SidebarProps> = React.memo(({
   activeRoute,
   onNavigate,
   unpaidFinanceCount,
@@ -386,4 +386,4 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
     </>
   );
-};
+});

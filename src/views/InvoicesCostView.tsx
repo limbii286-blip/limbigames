@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Receipt, Search, Info } from 'lucide-react';
 import { InvoicesAndCostsState } from '../types';
 import { computeInvoicesAndCosts } from '../utils/calculations';
@@ -17,6 +17,7 @@ export const InvoicesCostView: React.FC<InvoicesCostViewProps> = ({
   const [subTab, setSubTab] = useState<'avg' | 'lines'>('avg');
   const [invoiceFilter, setInvoiceFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
 
   const computed = useMemo(
     () => computeInvoicesAndCosts(invoicesAndCosts),
@@ -46,20 +47,20 @@ export const InvoicesCostView: React.FC<InvoicesCostViewProps> = ({
   };
 
   const filteredAvg = useMemo(() => {
-    const q = normalizeTrLower(search.trim());
+    const q = normalizeTrLower(deferredSearch.trim());
     return computed.gameAvgCosts.filter(
       (g) => !q || normalizeTrLower(g.game).includes(q)
     );
-  }, [computed.gameAvgCosts, search]);
+  }, [computed.gameAvgCosts, deferredSearch]);
 
   const filteredLines = useMemo(() => {
-    const q = normalizeTrLower(search.trim());
+    const q = normalizeTrLower(deferredSearch.trim());
     return computed.invoiceLines.filter((l) => {
       if (invoiceFilter !== 'all' && l.invoiceNo !== invoiceFilter) return false;
       if (q && !normalizeTrLower(`${l.game} ${l.invoiceNo}`).includes(q)) return false;
       return true;
     });
-  }, [computed.invoiceLines, invoiceFilter, search]);
+  }, [computed.invoiceLines, invoiceFilter, deferredSearch]);
 
   return (
     <div className="space-y-6">

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Search, Tags, Plus, Edit3, Trash2 } from 'lucide-react';
 import { ChannelPricingRow, PriceTiers, SalesChannel } from '../types';
 import { formatTry, normalizeTrLower } from '../utils/format';
@@ -18,6 +18,7 @@ export const ChannelPricingView: React.FC<ChannelPricingViewProps> = ({
   onNotify,
 }) => {
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [channelFilter, setChannelFilter] = useState<'all' | SalesChannel>('all');
   const [highlightTier, setHighlightTier] = useState<number | null>(null);
 
@@ -30,9 +31,9 @@ export const ChannelPricingView: React.FC<ChannelPricingViewProps> = ({
   const [formSahibinden, setFormSahibinden] = useState('0,0,0,0,0');
 
   const filtered = useMemo(() => {
-    const q = normalizeTrLower(search.trim());
+    const q = normalizeTrLower(deferredSearch.trim());
     return pricing.filter((row) => !q || normalizeTrLower(row.game).includes(q));
-  }, [pricing, search]);
+  }, [pricing, deferredSearch]);
 
   const handleCopyPrice = async (game: string, ch: string, tier: string, val: number) => {
     await navigator.clipboard.writeText(String(val));
@@ -222,8 +223,8 @@ export const ChannelPricingView: React.FC<ChannelPricingViewProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50">
-                  <td className="px-3 py-2.5 font-bold text-slate-900 sticky left-0 bg-white border-r border-slate-100">
+                <tr key={row.id} className="group hover:bg-slate-50 transition-colors">
+                  <td className="px-3 py-2.5 font-bold text-slate-900 sticky left-0 z-[5] bg-white group-hover:bg-slate-50 transition-colors border-r border-slate-100">
                     {row.game}
                   </td>
                   {showDolap &&

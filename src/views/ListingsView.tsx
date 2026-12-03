@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Search, Copy, Check, Plus, Edit3, Trash2, FileText } from 'lucide-react';
 import { ListingItem } from '../types';
 import { normalizeTrLower } from '../utils/format';
@@ -19,6 +19,7 @@ export const ListingsView: React.FC<ListingsViewProps> = ({
   onNotify,
 }) => {
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState<LangFilter>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -28,7 +29,7 @@ export const ListingsView: React.FC<ListingsViewProps> = ({
   const [formDesc, setFormDesc] = useState('');
 
   const filtered = useMemo(() => {
-    const q = normalizeTrLower(search.trim());
+    const q = normalizeTrLower(deferredSearch.trim());
     return listings.filter((item) => {
       const text = normalizeTrLower(`${item.game} ${item.description}`);
       if (q && !text.includes(q)) return false;
@@ -50,7 +51,7 @@ export const ListingsView: React.FC<ListingsViewProps> = ({
       if (filter === 'pnp') return text.includes('pnp');
       return true;
     });
-  }, [listings, search, filter]);
+  }, [listings, deferredSearch, filter]);
 
   const handleCopy = async (item: ListingItem) => {
     await navigator.clipboard.writeText(item.description);

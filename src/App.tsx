@@ -15,6 +15,15 @@ export function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [cooldownSec, setCooldownSec] = useState(0);
+  const [shakeKey, setShakeKey] = useState(0);
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const timer = setTimeout(() => setCooldownSec((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldownSec]);
 
   useEffect(() => {
     if (PORTAL_ACCESS_LOCKED) {
@@ -50,8 +59,10 @@ export function App() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cooldownSec > 0) return;
     if (!password) {
       setError('Şifre geçersiz. Erişim reddedildi.');
+      setShakeKey((k) => k + 1);
       return;
     }
 
@@ -63,16 +74,27 @@ export function App() {
       if (cred.user.uid !== ADMIN_UID) {
         await signOut(auth);
         setError('Şifre geçersiz. Erişim reddedildi.');
+        setShakeKey((k) => k + 1);
       } else {
         setPassword('');
+        setFailedAttempts(0);
       }
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/too-many-requests') {
         setError('Çok fazla başarısız deneme. Lütfen daha sonra tekrar deneyin.');
       } else {
-        setError('Şifre geçersiz. Erişim reddedildi.');
+        const nextFailed = failedAttempts + 1;
+        setFailedAttempts(nextFailed);
+        if (nextFailed >= 5) {
+          setCooldownSec(30);
+          setFailedAttempts(0);
+          setError('5 hatalı deneme yapıldı. Güvenlik için 30 saniye bekleyin.');
+        } else {
+          setError('Şifre geçersiz. Erişim reddedildi.');
+        }
       }
+      setShakeKey((k) => k + 1);
       setPassword('');
     } finally {
       setSubmitting(false);
@@ -163,8 +185,9 @@ export function App() {
 
             {error && (
               <div
+                key={shakeKey}
                 role="alert"
-                className="flex items-center gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700"
+                className="limbi-shake flex items-center gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700"
               >
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
@@ -173,10 +196,16 @@ export function App() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || cooldownSec > 0}
               className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#0B1D3A] hover:bg-[#132E59] disabled:opacity-60 text-white text-sm font-bold shadow-md transition-all active:scale-[0.99]"
             >
-              <span>{submitting ? 'Doğrulanıyor...' : 'Giriş Yap'}</span>
+              <span>
+                {cooldownSec > 0
+                  ? `Bekleyin (${cooldownSec} sn)`
+                  : submitting
+                  ? 'Doğrulanıyor...'
+                  : 'Giriş Yap'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>

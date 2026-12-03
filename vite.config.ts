@@ -8,6 +8,7 @@ export default defineConfig({
   build: {
     outDir: 'dist-spark',
     emptyOutDir: true,
+    chunkSizeWarningLimit: 950,
     rollupOptions: {
       output: {
         manualChunks(id) {

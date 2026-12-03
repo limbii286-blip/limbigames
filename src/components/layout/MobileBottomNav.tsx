@@ -8,7 +8,7 @@ interface MobileBottomNavProps {
   onOpenMenu: () => void;
 }
 
-export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
+export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
   activeRoute,
   onNavigate,
   onOpenMenu,
@@ -96,4 +96,4 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       </div>
     </nav>
   );
-};
+});

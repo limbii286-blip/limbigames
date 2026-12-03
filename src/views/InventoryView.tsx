@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   Boxes,
   MapPin,
@@ -31,6 +31,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [locFilter, setLocFilter] = useState<'all' | InventoryLocation>('all');
   const [consolidated, setConsolidated] = useState(false);
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [sortBy, setSortBy] = useState<'name' | 'qty' | 'value'>('name');
 
   const [addOpen, setAddOpen] = useState(false);
@@ -63,7 +64,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   };
 
   const filteredRows = useMemo(() => {
-    const q = normalizeTrLower(search.trim());
+    const q = normalizeTrLower(deferredSearch.trim());
     let rows = inventory.filter((item) => {
       if (locFilter !== 'all' && item.location !== locFilter) return false;
       if (q && !normalizeTrLower(`${item.game} ${item.location}`).includes(q)) return false;
@@ -76,10 +77,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       return a.game.localeCompare(b.game, 'tr');
     });
     return rows;
-  }, [inventory, locFilter, search, sortBy]);
+  }, [inventory, locFilter, deferredSearch, sortBy]);
 
   const consolidatedRows = useMemo(() => {
-    const q = normalizeTrLower(search.trim());
+    const q = normalizeTrLower(deferredSearch.trim());
     const map = new Map<
       string,
       { game: string; sakaryaQty: number; izmirQty: number; totalQty: number; totalValue: number }
@@ -106,7 +107,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         if (sortBy === 'value') return b.totalValue - a.totalValue;
         return a.game.localeCompare(b.game, 'tr');
       });
-  }, [inventory, search, sortBy]);
+  }, [inventory, deferredSearch, sortBy]);
 
   const handleAdjustQty = (id: string, delta: number) => {
     const next = inventory.map((item) => {

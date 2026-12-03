@@ -47,7 +47,7 @@ interface SearchResultItem {
   kind: 'module' | 'inventory' | 'listing' | 'pricing' | 'finance' | 'sales';
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
+export const TopBar: React.FC<TopBarProps> = React.memo(({
   activeRoute,
   onNavigate,
   onOpenMobileMenu,
@@ -270,60 +270,65 @@ export const TopBar: React.FC<TopBarProps> = ({
         kind: 'listing',
       },
     ],
-    [snapshot.inventory.length, snapshot.listings.length]
+    [snapshot.inventory.length, snapshot.listings.length, snapshot.invoicesAndCosts.invoices.length]
   );
 
+  const searchableIndex = useMemo(() => {
+    const entries: Array<SearchResultItem & { searchKey: string }> = [];
+    for (const m of moduleEntries) {
+      entries.push({ ...m, searchKey: normalizeTrLower(`${m.label} ${m.sub}`) });
+    }
+    for (const inv of snapshot.inventory) {
+      entries.push({
+        id: `sr-inv-${inv.id}`,
+        categoryLabel: `Envanter · ${inv.location}`,
+        label: inv.game,
+        sub: `${inv.qty} adet · Tahmini Getiri: ${formatTry(inv.estimatedRevenue)}`,
+        route: 'inventory',
+        kind: 'inventory',
+        searchKey: normalizeTrLower(`${inv.game} ${inv.location}`),
+      });
+    }
+    for (const lst of snapshot.listings) {
+      entries.push({
+        id: `sr-lst-${lst.id}`,
+        categoryLabel: 'İlan Metni',
+        label: `#${lst.no} ${lst.game}`,
+        sub: lst.description.slice(0, 90) + '...',
+        route: 'listings',
+        copyText: lst.description,
+        kind: 'listing',
+        searchKey: normalizeTrLower(`${lst.game} ${lst.description}`),
+      });
+    }
+    for (const prc of snapshot.channelPricing) {
+      entries.push({
+        id: `sr-prc-${prc.id}`,
+        categoryLabel: 'Kanal Fiyatı',
+        label: prc.game,
+        sub: `Dolap %150: ${formatTry(prc.dolap[1])} · Gardrops %150: ${formatTry(prc.gardrops[1])} · Sahibinden %150: ${formatTry(prc.sahibinden[1])}`,
+        route: 'channel-pricing',
+        kind: 'pricing',
+        searchKey: normalizeTrLower(prc.game),
+      });
+    }
+    return entries;
+  }, [moduleEntries, snapshot.inventory, snapshot.listings, snapshot.channelPricing]);
+
   const searchResults = useMemo<SearchResultItem[]>(() => {
+    if (!searchOpen) return [];
     const q = normalizeTrLower(query.trim());
     if (!q) return moduleEntries;
 
     const results: SearchResultItem[] = [];
-    for (const m of moduleEntries) {
-      if (normalizeTrLower(`${m.label} ${m.sub}`).includes(q)) results.push(m);
-    }
-
-    for (const inv of snapshot.inventory) {
-      if (normalizeTrLower(`${inv.game} ${inv.location}`).includes(q)) {
-        results.push({
-          id: `sr-inv-${inv.id}`,
-          categoryLabel: `Envanter · ${inv.location}`,
-          label: inv.game,
-          sub: `${inv.qty} adet · Tahmini Getiri: ${formatTry(inv.estimatedRevenue)}`,
-          route: 'inventory',
-          kind: 'inventory',
-        });
+    for (const item of searchableIndex) {
+      if (item.searchKey.includes(q)) {
+        results.push(item);
+        if (results.length >= 18) break;
       }
     }
-
-    for (const lst of snapshot.listings) {
-      if (normalizeTrLower(`${lst.game} ${lst.description}`).includes(q)) {
-        results.push({
-          id: `sr-lst-${lst.id}`,
-          categoryLabel: 'İlan Metni',
-          label: `#${lst.no} ${lst.game}`,
-          sub: lst.description.slice(0, 90) + '...',
-          route: 'listings',
-          copyText: lst.description,
-          kind: 'listing',
-        });
-      }
-    }
-
-    for (const prc of snapshot.channelPricing) {
-      if (normalizeTrLower(prc.game).includes(q)) {
-        results.push({
-          id: `sr-prc-${prc.id}`,
-          categoryLabel: 'Kanal Fiyatı',
-          label: prc.game,
-          sub: `Dolap %150: ${formatTry(prc.dolap[1])} · Gardrops %150: ${formatTry(prc.gardrops[1])} · Sahibinden %150: ${formatTry(prc.sahibinden[1])}`,
-          route: 'channel-pricing',
-          kind: 'pricing',
-        });
-      }
-    }
-
-    return results.slice(0, 18);
-  }, [query, moduleEntries, snapshot.inventory, snapshot.listings, snapshot.channelPricing]);
+    return results;
+  }, [searchOpen, query, moduleEntries, searchableIndex]);
 
   const handleSelectResult = (item: SearchResultItem) => {
     onNavigate(item.route);
@@ -612,4 +617,4 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
     </>
   );
-};
+});

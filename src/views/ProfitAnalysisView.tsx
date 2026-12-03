@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Calculator, TrendingUp, Info, Search, Plus, Trash2 } from 'lucide-react';
 import { NavRoute, ProfitAnalysisState, SaleCostRow, SalesChannel } from '../types';
 import { formatPct, formatTry, formatTryExact, normalizeTrLower } from '../utils/format';
@@ -21,6 +21,7 @@ export const ProfitAnalysisView: React.FC<ProfitAnalysisViewProps> = ({
   const [channelFilter, setChannelFilter] = useState<'all' | SalesChannel>('all');
   const [onlyLoss, setOnlyLoss] = useState(false);
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
 
   const [addOpen, setAddOpen] = useState(false);
   const [fMonth, setFMonth] = useState('Ekim');
@@ -88,7 +89,7 @@ export const ProfitAnalysisView: React.FC<ProfitAnalysisViewProps> = ({
   }, [profitAnalysis.saleCostRows]);
 
   const filteredRows = useMemo(() => {
-    const q = normalizeTrLower(search.trim());
+    const q = normalizeTrLower(deferredSearch.trim());
     return profitAnalysis.saleCostRows.filter((r) => {
       if (monthFilter !== 'all' && r.month !== monthFilter) return false;
       if (channelFilter !== 'all' && r.channel !== channelFilter) return false;
@@ -96,7 +97,7 @@ export const ProfitAnalysisView: React.FC<ProfitAnalysisViewProps> = ({
       if (q && !normalizeTrLower(`${r.item} ${r.note}`).includes(q)) return false;
       return true;
     });
-  }, [profitAnalysis.saleCostRows, monthFilter, channelFilter, onlyLoss, search]);
+  }, [profitAnalysis.saleCostRows, monthFilter, channelFilter, onlyLoss, deferredSearch]);
 
   const handleAddRow = async (e: React.FormEvent) => {
     e.preventDefault();
