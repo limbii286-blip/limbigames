@@ -14,6 +14,7 @@ import { computeMonthlySheet } from '../utils/calculations';
 import { formatPct, formatTry, formatTryExact } from '../utils/format';
 import { Modal } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { ChartTooltip } from '../components/common/ChartTooltip';
 
 interface MonthlySalesViewProps {
   monthlySales: MonthlySalesSheet[];
@@ -70,11 +71,20 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
 
   const dailyChartData = useMemo(() => {
     if (!activeSheet) return [];
-    const byDay = new Map<string, { day: string; Dolap: number; Gardrops: number; Sahibinden: number }>();
+    const byDay = new Map<
+      string,
+      { day: string; fullName: string; Dolap: number; Gardrops: number; Sahibinden: number }
+    >();
     for (const r of activeSheet.records) {
       if (!r.netAmount || r.day === '—') continue;
       const d = r.day.padStart(2, '0');
-      const cur = byDay.get(d) || { day: d, Dolap: 0, Gardrops: 0, Sahibinden: 0 };
+      const cur = byDay.get(d) || {
+        day: d,
+        fullName: `${d} ${activeSheet.monthName} ${activeSheet.year}`,
+        Dolap: 0,
+        Gardrops: 0,
+        Sahibinden: 0,
+      };
       cur[r.channel] += r.netAmount;
       byDay.set(d, cur);
     }
@@ -225,14 +235,54 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
           </div>
           <div className="h-[220px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={dailyChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748B' }} />
-                <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
-                <Tooltip formatter={(val: number) => formatTryExact(val)} />
-                <Bar dataKey="Sahibinden" stackId="a" fill="#0B1D3A" />
-                <Bar dataKey="Dolap" stackId="a" fill="#A81B33" />
-                <Bar dataKey="Gardrops" stackId="a" fill="#C59B5F" radius={[4, 4, 0, 0]} />
+              <BarChart
+                key={activeSheet.id}
+                data={dailyChartData}
+                margin={{ top: 10, right: 16, left: 4, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <XAxis
+                  dataKey="day"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tickFormatter={(val: number) =>
+                    val >= 1000 ? `${Math.round(val / 1000)}B` : String(val)
+                  }
+                />
+                <Tooltip
+                  isAnimationActive={false}
+                  offset={14}
+                  wrapperStyle={{ pointerEvents: 'none', outline: 'none' }}
+                  cursor={{ fill: 'rgba(11, 29, 58, 0.06)' }}
+                  content={<ChartTooltip showTotal />}
+                />
+                <Bar
+                  dataKey="Sahibinden"
+                  stackId="a"
+                  fill="#0B1D3A"
+                  isAnimationActive={false}
+                  maxBarSize={36}
+                />
+                <Bar
+                  dataKey="Dolap"
+                  stackId="a"
+                  fill="#A81B33"
+                  isAnimationActive={false}
+                  maxBarSize={36}
+                />
+                <Bar
+                  dataKey="Gardrops"
+                  stackId="a"
+                  fill="#C59B5F"
+                  isAnimationActive={false}
+                  maxBarSize={36}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>

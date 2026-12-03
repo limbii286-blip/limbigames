@@ -153,3 +153,27 @@
     animation: none !important;
   }
 }
+
+/* Recharts hover & tooltip smoothness fixes */
+.recharts-wrapper,
+.recharts-surface,
+.recharts-layer,
+.recharts-sector,
+.recharts-rectangle,
+.recharts-curve,
+.recharts-dot {
+  outline: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.recharts-tooltip-wrapper {
+  pointer-events: none !important;
+  transition: none !important;
+  z-index: 30 !important;
+  outline: none !important;
+}
+
+.recharts-pie-sector path {
+  cursor: pointer;
+}

@@ -14,6 +14,7 @@ import { computeMonthlySheet } from '../utils/calculations';
 import { formatPct, formatTry, formatTryExact } from '../utils/format';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { ChartTooltip } from '../components/common/ChartTooltip';
 
 interface SalesSummaryViewProps {
   monthlySales: MonthlySalesSheet[];
@@ -175,19 +176,49 @@ export const SalesSummaryView: React.FC<SalesSummaryViewProps> = ({
         </h3>
         <div className="h-[240px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={summary.rows}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-              <XAxis dataKey="monthName" tick={{ fontSize: 11, fill: '#64748B' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
-              <Tooltip formatter={(val: number) => formatTryExact(val)} />
+            <AreaChart
+              data={summary.rows}
+              margin={{ top: 12, right: 20, left: 4, bottom: 0 }}
+            >
+              <defs>
+                <linearGradient id="limbiCumulativeGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#0B1D3A" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="#0B1D3A" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <XAxis
+                dataKey="monthName"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: '#64748B' }}
+              />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: '#64748B' }}
+                tickFormatter={(val: number) =>
+                  val >= 1000 ? `${Math.round(val / 1000)}B` : String(val)
+                }
+              />
+              <Tooltip
+                isAnimationActive={false}
+                offset={14}
+                wrapperStyle={{ pointerEvents: 'none', outline: 'none' }}
+                cursor={{ stroke: '#0B1D3A', strokeWidth: 1.5, strokeDasharray: '4 4' }}
+                content={<ChartTooltip />}
+              />
               <Area
                 type="monotone"
                 dataKey="cumulative"
                 name="Kümülatif"
                 stroke="#0B1D3A"
-                fill="#0B1D3A"
-                fillOpacity={0.14}
+                fill="url(#limbiCumulativeGrad)"
+                fillOpacity={1}
                 strokeWidth={2.5}
+                isAnimationActive={false}
+                dot={{ r: 3.5, fill: '#0B1D3A', stroke: '#FFFFFF', strokeWidth: 2 }}
+                activeDot={{ r: 6, fill: '#A81B33', stroke: '#FFFFFF', strokeWidth: 2 }}
               />
             </AreaChart>
           </ResponsiveContainer>

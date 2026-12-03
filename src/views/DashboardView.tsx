@@ -23,12 +23,14 @@ import {
   PieChart,
   Pie,
   Cell,
+  Sector,
 } from 'recharts';
 import { NavRoute, PortalSnapshot } from '../types';
 import { computeFinance, computeInventory, computeMonthlySheet } from '../utils/calculations';
 import { formatPct, formatTry, formatTryExact } from '../utils/format';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { ChartTooltip } from '../components/common/ChartTooltip';
 
 interface DashboardViewProps {
   snapshot: PortalSnapshot;
@@ -48,6 +50,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onToggleCreditCardPaid,
 }) => {
   const [chartTab, setChartTab] = useState<'channels' | 'profit'>('channels');
+  const [activePieIndex, setActivePieIndex] = useState<number | null>(null);
 
   const fin = useMemo(() => computeFinance(snapshot.finance), [snapshot.finance]);
   const inv = useMemo(() => computeInventory(snapshot.inventory), [snapshot.inventory]);
@@ -360,30 +363,105 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="h-[280px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               {chartTab === 'channels' ? (
-                <BarChart data={febNovStats.monthlyRows}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
-                  <Tooltip
-                    formatter={(val: number) => formatTry(val)}
-                    contentStyle={{ borderRadius: 12, borderColor: '#CBD5E1', fontSize: 12 }}
+                <BarChart
+                  key="channels-bar"
+                  data={febNovStats.monthlyRows}
+                  margin={{ top: 10, right: 16, left: 4, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 11, fill: '#64748B' }}
                   />
-                  <Bar dataKey="Sahibinden" stackId="a" fill="#0B1D3A" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="Dolap" stackId="a" fill="#A81B33" />
-                  <Bar dataKey="Gardrops" stackId="a" fill="#C59B5F" radius={[4, 4, 0, 0]} />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    tickFormatter={(val: number) =>
+                      val >= 1000 ? `${Math.round(val / 1000)}B` : String(val)
+                    }
+                  />
+                  <Tooltip
+                    isAnimationActive={false}
+                    offset={14}
+                    wrapperStyle={{ pointerEvents: 'none', outline: 'none' }}
+                    cursor={{ fill: 'rgba(11, 29, 58, 0.06)', radius: 6 }}
+                    content={<ChartTooltip showTotal />}
+                  />
+                  <Bar
+                    dataKey="Sahibinden"
+                    stackId="a"
+                    fill="#0B1D3A"
+                    isAnimationActive={false}
+                    maxBarSize={42}
+                  />
+                  <Bar
+                    dataKey="Dolap"
+                    stackId="a"
+                    fill="#A81B33"
+                    isAnimationActive={false}
+                    maxBarSize={42}
+                  />
+                  <Bar
+                    dataKey="Gardrops"
+                    stackId="a"
+                    fill="#C59B5F"
+                    isAnimationActive={false}
+                    maxBarSize={42}
+                  />
                 </BarChart>
               ) : (
-                <BarChart data={profitChartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748B' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
-                  <Tooltip
-                    formatter={(val: number) => formatTry(val)}
-                    contentStyle={{ borderRadius: 12, borderColor: '#CBD5E1', fontSize: 12 }}
+                <BarChart
+                  key="profit-bar"
+                  data={profitChartData}
+                  margin={{ top: 10, right: 16, left: 4, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 12, fill: '#64748B' }}
                   />
-                  <Bar dataKey="Gelir" fill="#0B1D3A" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Maliyet" fill="#94A3B8" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="NetKar" name="Net Kâr" fill="#059669" radius={[4, 4, 0, 0]} />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    tickFormatter={(val: number) =>
+                      val >= 1000 ? `${Math.round(val / 1000)}B` : String(val)
+                    }
+                  />
+                  <Tooltip
+                    isAnimationActive={false}
+                    offset={14}
+                    wrapperStyle={{ pointerEvents: 'none', outline: 'none' }}
+                    cursor={{ fill: 'rgba(11, 29, 58, 0.06)', radius: 6 }}
+                    content={<ChartTooltip />}
+                  />
+                  <Bar
+                    dataKey="Gelir"
+                    fill="#0B1D3A"
+                    radius={[4, 4, 0, 0]}
+                    isAnimationActive={false}
+                    maxBarSize={42}
+                  />
+                  <Bar
+                    dataKey="Maliyet"
+                    fill="#94A3B8"
+                    radius={[4, 4, 0, 0]}
+                    isAnimationActive={false}
+                    maxBarSize={42}
+                  />
+                  <Bar
+                    dataKey="NetKar"
+                    name="Net Kâr"
+                    fill="#059669"
+                    radius={[4, 4, 0, 0]}
+                    isAnimationActive={false}
+                    maxBarSize={42}
+                  />
                 </BarChart>
               )}
             </ResponsiveContainer>
@@ -391,7 +469,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Platform Share Donut */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 flex flex-col justify-between">
+        <div
+          className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 flex flex-col justify-between"
+          onMouseLeave={() => setActivePieIndex(null)}
+        >
           <div>
             <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
               Platform Payları (Şub–Kas)
@@ -401,7 +482,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </p>
           </div>
 
-          <div className="h-[200px] w-full">
+          <div className="relative h-[208px] w-full" onMouseLeave={() => setActivePieIndex(null)}>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -410,24 +491,90 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   nameKey="name"
                   cx="50%"
                   cy="50%"
-                  innerRadius={52}
+                  innerRadius={54}
                   outerRadius={78}
                   paddingAngle={3}
+                  stroke="#FFFFFF"
+                  strokeWidth={2}
+                  isAnimationActive={false}
+                  activeIndex={activePieIndex ?? undefined}
+                  activeShape={(props: unknown) => {
+                    const p = props as {
+                      cx: number;
+                      cy: number;
+                      innerRadius: number;
+                      outerRadius: number;
+                      startAngle: number;
+                      endAngle: number;
+                      fill: string;
+                    };
+                    return (
+                      <Sector
+                        cx={p.cx}
+                        cy={p.cy}
+                        innerRadius={p.innerRadius}
+                        outerRadius={p.outerRadius + 5}
+                        startAngle={p.startAngle}
+                        endAngle={p.endAngle}
+                        fill={p.fill}
+                      />
+                    );
+                  }}
+                  onMouseEnter={(_, index) => setActivePieIndex(index)}
+                  onMouseLeave={() => setActivePieIndex(null)}
                 >
                   {platformPieData.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} />
                   ))}
                 </Pie>
-                <Tooltip formatter={(val: number) => formatTry(val)} />
+                <Tooltip
+                  isAnimationActive={false}
+                  offset={16}
+                  wrapperStyle={{ pointerEvents: 'none', outline: 'none' }}
+                  content={<ChartTooltip />}
+                />
               </PieChart>
             </ResponsiveContainer>
+            <div className="pointer-events-none select-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+              {activePieIndex !== null && platformPieData[activePieIndex] ? (
+                <>
+                  <span className="text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
+                    {platformPieData[activePieIndex].name}
+                  </span>
+                  <span className="text-sm font-extrabold text-[#0B1D3A] tabular-nums">
+                    {formatPct(
+                      febNovStats.total > 0
+                        ? platformPieData[activePieIndex].value / febNovStats.total
+                        : 0
+                    )}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">
+                    Toplam
+                  </span>
+                  <span className="text-xs font-extrabold text-slate-900 tabular-nums">
+                    {formatTry(febNovStats.total)}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2">
-            {platformPieData.map((p) => {
+            {platformPieData.map((p, idx) => {
               const pct = febNovStats.total > 0 ? p.value / febNovStats.total : 0;
+              const isActive = activePieIndex === idx;
               return (
-                <div key={p.name} className="flex items-center justify-between text-xs">
+                <div
+                  key={p.name}
+                  onMouseEnter={() => setActivePieIndex(idx)}
+                  onMouseLeave={() => setActivePieIndex(null)}
+                  className={`flex items-center justify-between text-xs px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+                    isActive ? 'bg-slate-100' : 'hover:bg-slate-50'
+                  }`}
+                >
                   <span className="flex items-center gap-2 font-semibold text-slate-700">
                     <span
                       className="w-2.5 h-2.5 rounded-full"
