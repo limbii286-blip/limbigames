@@ -1,0 +1,191 @@
+export type NavRoute =
+  | 'dashboard'
+  | 'finance'
+  | 'inventory'
+  | 'listings'
+  | 'channel-pricing'
+  | 'sales-monthly'
+  | 'sales-summary'
+  | 'profit-analysis'
+  | 'invoices-costs'
+  | 'settings';
+
+export type SalesChannel = 'Dolap' | 'Gardrops' | 'Sahibinden';
+
+export interface PortalProfile {
+  brandName: string;
+  subtitle: string;
+  managerName: string;
+  managerRole: string;
+  notes: string;
+}
+
+export interface OtherIncomeItem {
+  id: string;
+  title: string;
+  amount: number;
+  dueNote: string;
+  isReceived: boolean;
+}
+
+export interface FixedExpenseItem {
+  id: string;
+  title: string;
+  amount: number;
+  statusNote: string;
+  dueDateLabel: string;
+  isPaid: boolean;
+}
+
+export interface CreditCardDebt {
+  id: string;
+  bank: string;
+  cutoffDate: string;
+  dueDate: string;
+  remainingAmount: number;
+  isPaid: boolean;
+}
+
+export interface FinanceState {
+  cashOnHand: number;
+  pendingByChannel: {
+    dolap: number;
+    gardrops: number;
+    sahibinden: number;
+  };
+  investments: {
+    amount: number;
+    note: string;
+  };
+  otherIncome: OtherIncomeItem[];
+  fixedExpenses: FixedExpenseItem[];
+  creditCards: CreditCardDebt[];
+}
+
+export type InventoryLocation = 'Sakarya' | 'İzmir';
+
+export interface InventoryItem {
+  id: string;
+  location: InventoryLocation;
+  game: string;
+  qty: number;
+  estimatedRevenue: number;
+}
+
+export interface ListingItem {
+  id: string;
+  no: number;
+  game: string;
+  description: string;
+}
+
+export type PriceTiers = [number, number, number, number, number]; // %100, %150, %200, %250, %300
+
+export interface ChannelPricingRow {
+  id: string;
+  game: string;
+  dolap: PriceTiers;
+  gardrops: PriceTiers;
+  sahibinden: PriceTiers;
+  marketPrice: string;
+}
+
+export interface MonthlySaleRecord {
+  id: string;
+  channel: SalesChannel;
+  day: string;
+  item: string;
+  paymentSource?: string;
+  method?: string;
+  listPrice?: number | null;
+  netAmount: number | null;
+  ratio?: number | null;
+  note?: string;
+}
+
+export interface MonthlySalesSheet {
+  id: string; // e.g. '2026-12'
+  monthName: string; // e.g. 'Aralık'
+  year: number;
+  title: string;
+  dataSourceType: 'bank' | 'sales_log';
+  sourceLabel: string;
+  bannerNote: string;
+  records: MonthlySaleRecord[];
+  // Optional overrides when Excel specifies manually counted game counts (e.g. Aug/Sep/Oct)
+  channelGameCountOverrides?: Partial<Record<SalesChannel, number>>;
+}
+
+export interface SaleCostRow {
+  id: string;
+  month: string; // 'Ağustos' | 'Eylül' | 'Ekim' | ...
+  channel: SalesChannel;
+  day: number;
+  item: string;
+  qty: number;
+  netAmount: number;
+  cost: number;
+  profit: number;
+  note: string;
+}
+
+export interface BatchRoiSummary {
+  title: string;
+  totalCost: number;
+  salesRevenue: number;
+  recoveredRatio: number;
+  remaining: number;
+  periodLabel: string;
+}
+
+export interface ProfitAnalysisState {
+  saleCostRows: SaleCostRow[];
+  oct14BatchRoi: BatchRoiSummary;
+  notes: string[];
+}
+
+export interface InvoiceHeader {
+  invoiceNo: string;
+  date: string;
+  totalGel: number;
+  exchangeRate: number; // yellow editable
+  extraExpense: number; // yellow editable (default 20000)
+  note: string;
+}
+
+export interface InvoiceLine {
+  id: string;
+  invoiceNo: string;
+  game: string;
+  qty: number;
+  unitGel: number;
+  totalGel: number;
+}
+
+export interface ManualGameCost {
+  id: string;
+  game: string;
+  unitCost: number;
+  note: string;
+}
+
+export interface InvoicesAndCostsState {
+  invoices: InvoiceHeader[];
+  lines: InvoiceLine[];
+  manualGameCosts: ManualGameCost[];
+}
+
+export interface PortalSnapshot {
+  version: number;
+  lastUpdatedLabel: string;
+  lastSavedAt: string;
+  profile: PortalProfile;
+  finance: FinanceState;
+  inventory: InventoryItem[];
+  listings: ListingItem[];
+  channelPricing: ChannelPricingRow[];
+  monthlySales: MonthlySalesSheet[];
+  tiflisSummaryNotes: string[];
+  profitAnalysis: ProfitAnalysisState;
+  invoicesAndCosts: InvoicesAndCostsState;
+}

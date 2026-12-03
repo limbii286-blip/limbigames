@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-spark
+.firebase
+.env
+.env.*
+*.local
+.DS_Store

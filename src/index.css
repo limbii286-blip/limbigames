@@ -1,0 +1,155 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  body {
+    background-color: #F1F5F9;
+    color: #0F172A;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}
+
+/* Manual editable "sarı hücre" highlight */
+.manual-cell {
+  background-color: #FEF9C3;
+  border-color: #FACC15;
+}
+
+.manual-cell:focus {
+  background-color: #FEF08A;
+  border-color: #EAB308;
+}
+
+@keyframes limbiFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes limbiModalUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes limbiModalScale {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes limbiSlideRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes limbiSlideLeft {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes limbiViewEnter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes limbiToastIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.limbi-backdrop-in {
+  animation: limbiFadeIn 160ms ease-out both;
+}
+
+.limbi-modal-in {
+  animation: limbiModalUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (min-width: 640px) {
+  .limbi-modal-in {
+    animation: limbiModalScale 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+.limbi-slide-right-in {
+  animation: limbiSlideRight 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.limbi-slide-left-in {
+  animation: limbiSlideLeft 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.limbi-view-enter {
+  animation: limbiViewEnter 160ms ease-out backwards;
+}
+
+.limbi-toast-in {
+  animation: limbiToastIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .limbi-backdrop-in,
+  .limbi-modal-in,
+  .limbi-slide-right-in,
+  .limbi-slide-left-in,
+  .limbi-view-enter,
+  .limbi-toast-in {
+    animation: none !important;
+  }
+}

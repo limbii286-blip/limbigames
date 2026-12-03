@@ -1,0 +1,452 @@
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import { signOut } from 'firebase/auth';
+import { CheckCircle2, Lock, X } from 'lucide-react';
+import { auth } from './firebase';
+import { db } from './firestoreClient';
+import {
+  FinanceState,
+  InventoryItem,
+  InvoicesAndCostsState,
+  ListingItem,
+  MonthlySaleRecord,
+  NavRoute,
+  PortalProfile,
+  PortalSnapshot,
+  ProfitAnalysisState,
+  ChannelPricingRow,
+} from './types';
+import { computeInventory } from './utils/calculations';
+import { exportLimbigamesWorkbook } from './utils/excel';
+import { Sidebar } from './components/layout/Sidebar';
+import { TopBar } from './components/layout/TopBar';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
+import { DashboardView } from './views/DashboardView';
+
+const FinanceView = lazy(() =>
+  import('./views/FinanceView').then((m) => ({ default: m.FinanceView }))
+);
+const InventoryView = lazy(() =>
+  import('./views/InventoryView').then((m) => ({ default: m.InventoryView }))
+);
+const ListingsView = lazy(() =>
+  import('./views/ListingsView').then((m) => ({ default: m.ListingsView }))
+);
+const ChannelPricingView = lazy(() =>
+  import('./views/ChannelPricingView').then((m) => ({ default: m.ChannelPricingView }))
+);
+const MonthlySalesView = lazy(() =>
+  import('./views/MonthlySalesView').then((m) => ({ default: m.MonthlySalesView }))
+);
+const SalesSummaryView = lazy(() =>
+  import('./views/SalesSummaryView').then((m) => ({ default: m.SalesSummaryView }))
+);
+const ProfitAnalysisView = lazy(() =>
+  import('./views/ProfitAnalysisView').then((m) => ({ default: m.ProfitAnalysisView }))
+);
+const InvoicesCostView = lazy(() =>
+  import('./views/InvoicesCostView').then((m) => ({ default: m.InvoicesCostView }))
+);
+const SettingsView = lazy(() =>
+  import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+
+export function ProtectedDashboard() {
+  const [activeRoute, setActiveRoute] = useState<NavRoute>('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [snapshot, setSnapshot] = useState<PortalSnapshot | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | undefined>(undefined);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('saved');
+  const [toast, setToast] = useState<string | null>(null);
+
+  const snapshotRef = useRef<PortalSnapshot | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    document.documentElement.lang = 'tr';
+    document.title = 'Limbigames | Yönetim & Kontrol Paneli';
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [activeRoute]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
+  }, []);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3000);
+  }, []);
+
+  useEffect(() => {
+    const apply = (raw: PortalSnapshot) => {
+      snapshotRef.current = raw;
+      setSnapshot(raw);
+    };
+
+    getDoc(doc(db, 'portal_state', 'main'))
+      .then((snap) => {
+        if (snap.exists()) apply(snap.data() as PortalSnapshot);
+      })
+      .catch(() => {});
+
+    const unsub = onSnapshot(
+      doc(db, 'portal_state', 'main'),
+      (snap) => {
+        if (snap.exists()) apply(snap.data() as PortalSnapshot);
+      },
+      () => {}
+    );
+
+    getDoc(doc(db, 'portal_assets', 'images'))
+      .then((assetSnap) => {
+        if (assetSnap.exists()) {
+          const data = assetSnap.data() as { logoUrl?: string };
+          setLogoUrl(data.logoUrl);
+        }
+      })
+      .catch(() => {});
+
+    return () => unsub();
+  }, []);
+
+  const persistSnapshot = useCallback(async (next: PortalSnapshot) => {
+    const now = new Date();
+    const label = `${now.toLocaleDateString('tr-TR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })}, ${now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
+    const stamped: PortalSnapshot = JSON.parse(
+      JSON.stringify({
+        ...next,
+        lastUpdatedLabel: label,
+        lastSavedAt: now.toISOString(),
+      })
+    );
+    snapshotRef.current = stamped;
+    setSnapshot(stamped);
+    setSaveState('saving');
+    try {
+      await setDoc(doc(db, 'portal_state', 'main'), stamped);
+      setSaveState('saved');
+    } catch {
+      setSaveState('idle');
+    }
+  }, []);
+
+  const persistDebounced = useCallback(
+    (next: PortalSnapshot) => {
+      snapshotRef.current = next;
+      setSnapshot(next);
+      setSaveState('saving');
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = setTimeout(() => {
+        if (snapshotRef.current) persistSnapshot(snapshotRef.current);
+      }, 450);
+    },
+    [persistSnapshot]
+  );
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    window.history.replaceState(null, '', '/');
+  };
+
+  const invSummary = useMemo(
+    () => (snapshot ? computeInventory(snapshot.inventory) : { totalQty: 0, sakaryaQty: 0, izmirQty: 0 }),
+    [snapshot]
+  );
+
+  const unpaidFinanceCount = useMemo(() => {
+    if (!snapshot) return 0;
+    const cc = snapshot.finance.creditCards.filter((c) => !c.isPaid && c.remainingAmount > 0).length;
+    const exp = snapshot.finance.fixedExpenses.filter((e) => !e.isPaid).length;
+    return cc + exp;
+  }, [snapshot]);
+
+  const inventoryGameNames = useMemo(() => {
+    if (!snapshot) return [];
+    return Array.from(new Set(snapshot.inventory.map((i) => i.game))).sort((a, b) =>
+      a.localeCompare(b, 'tr')
+    );
+  }, [snapshot]);
+
+  // Handlers
+  const handleUpdateFinance = async (nextFin: FinanceState) => {
+    if (!snapshotRef.current) return;
+    persistDebounced({ ...snapshotRef.current, finance: nextFin });
+  };
+
+  const handleToggleExpensePaid = (id: string) => {
+    if (!snapshotRef.current) return;
+    const nextFin: FinanceState = {
+      ...snapshotRef.current.finance,
+      fixedExpenses: snapshotRef.current.finance.fixedExpenses.map((e) =>
+        e.id === id ? { ...e, isPaid: !e.isPaid } : e
+      ),
+    };
+    persistSnapshot({ ...snapshotRef.current, finance: nextFin });
+  };
+
+  const handleToggleIncomeReceived = (id: string) => {
+    if (!snapshotRef.current) return;
+    const nextFin: FinanceState = {
+      ...snapshotRef.current.finance,
+      otherIncome: snapshotRef.current.finance.otherIncome.map((i) =>
+        i.id === id ? { ...i, isReceived: !i.isReceived } : i
+      ),
+    };
+    persistSnapshot({ ...snapshotRef.current, finance: nextFin });
+  };
+
+  const handleToggleCreditCardPaid = (id: string) => {
+    if (!snapshotRef.current) return;
+    const nextFin: FinanceState = {
+      ...snapshotRef.current.finance,
+      creditCards: snapshotRef.current.finance.creditCards.map((c) =>
+        c.id === id ? { ...c, isPaid: !c.isPaid } : c
+      ),
+    };
+    persistSnapshot({ ...snapshotRef.current, finance: nextFin });
+  };
+
+  const handleUpdateInventory = async (nextInv: InventoryItem[]) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({ ...snapshotRef.current, inventory: nextInv });
+  };
+
+  const handleUpdateListings = async (nextListings: ListingItem[]) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({ ...snapshotRef.current, listings: nextListings });
+  };
+
+  const handleUpdatePricing = async (nextPricing: ChannelPricingRow[]) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({ ...snapshotRef.current, channelPricing: nextPricing });
+  };
+
+  const handleAddSaleRecord = async (
+    monthId: string,
+    record: Omit<MonthlySaleRecord, 'id'>,
+    deductGame?: string
+  ) => {
+    if (!snapshotRef.current) return;
+    const cur = snapshotRef.current;
+    const created: MonthlySaleRecord = { ...record, id: `${monthId}-${Date.now()}` };
+    const nextMonthly = cur.monthlySales.map((m) =>
+      m.id === monthId ? { ...m, records: [...m.records, created] } : m
+    );
+
+    let nextInventory = cur.inventory;
+    if (deductGame) {
+      let deducted = false;
+      nextInventory = cur.inventory.map((item) => {
+        if (!deducted && item.game === deductGame && item.qty > 0) {
+          deducted = true;
+          const unitEst = item.qty > 0 ? item.estimatedRevenue / item.qty : 0;
+          const newQty = item.qty - 1;
+          return {
+            ...item,
+            qty: newQty,
+            estimatedRevenue: Math.max(0, Math.round(unitEst * newQty)),
+          };
+        }
+        return item;
+      });
+    }
+
+    await persistSnapshot({ ...cur, monthlySales: nextMonthly, inventory: nextInventory });
+    notify(`Satış kaydı (${record.item}) eklendi.`);
+  };
+
+  const handleDeleteSaleRecord = async (monthId: string, recordId: string) => {
+    if (!snapshotRef.current) return;
+    const cur = snapshotRef.current;
+    const nextMonthly = cur.monthlySales.map((m) =>
+      m.id === monthId ? { ...m, records: m.records.filter((r) => r.id !== recordId) } : m
+    );
+    await persistSnapshot({ ...cur, monthlySales: nextMonthly });
+    notify('Satış kaydı silindi.');
+  };
+
+  const handleUpdateProfitAnalysis = async (nextPA: ProfitAnalysisState) => {
+    if (!snapshotRef.current) return;
+    await persistSnapshot({ ...snapshotRef.current, profitAnalysis: nextPA });
+    notify('Kâr analizi güncellendi.');
+  };
+
+  const handleUpdateInvoicesAndCosts = async (nextIC: InvoicesAndCostsState) => {
+    if (!snapshotRef.current) return;
+    persistDebounced({ ...snapshotRef.current, invoicesAndCosts: nextIC });
+  };
+
+  const handleSaveProfile = (patch: Partial<PortalProfile>) => {
+    if (!snapshotRef.current) return;
+    persistDebounced({
+      ...snapshotRef.current,
+      profile: { ...snapshotRef.current.profile, ...patch },
+    });
+  };
+
+  if (!snapshot) {
+    return (
+      <div className="min-h-screen bg-[#061226] flex flex-col items-center justify-center text-white p-4">
+        <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mb-3 animate-pulse">
+          <Lock className="w-5 h-5 text-slate-200" />
+        </div>
+        <p className="text-xs font-medium text-slate-300">Veriler buluttan yükleniyor...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F1F5F9] text-slate-900 flex flex-col lg:flex-row">
+      <Sidebar
+        activeRoute={activeRoute}
+        onNavigate={setActiveRoute}
+        unpaidFinanceCount={unpaidFinanceCount}
+        totalInventoryQty={invSummary.totalQty}
+        listingsCount={snapshot.listings.length}
+        sakaryaQty={invSummary.sakaryaQty}
+        izmirQty={invSummary.izmirQty}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        managerName={snapshot.profile.managerName}
+        managerRole={snapshot.profile.managerRole}
+        logoUrl={logoUrl}
+        onLogout={handleLogout}
+      />
+
+      <div className="flex-1 lg:pl-[268px] flex flex-col min-w-0">
+        <TopBar
+          activeRoute={activeRoute}
+          onNavigate={setActiveRoute}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          snapshot={snapshot}
+          saveState={saveState}
+          lastSavedAt={snapshot.lastSavedAt}
+          onExportFullExcel={() => {
+            exportLimbigamesWorkbook(snapshot);
+            notify('Excel raporu indiriliyor...');
+          }}
+          onLogout={handleLogout}
+          onNotify={notify}
+        />
+
+        <main className="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-8 max-w-[1600px] w-full mx-auto limbi-view-enter">
+          <Suspense
+            fallback={
+              <div className="p-12 text-center text-xs font-semibold text-slate-500">
+                Modül yükleniyor...
+              </div>
+            }
+          >
+            {activeRoute === 'dashboard' && (
+              <DashboardView
+                snapshot={snapshot}
+                onNavigate={setActiveRoute}
+                onQuickAddSale={() => setActiveRoute('sales-monthly')}
+                onToggleExpensePaid={handleToggleExpensePaid}
+                onToggleIncomeReceived={handleToggleIncomeReceived}
+                onToggleCreditCardPaid={handleToggleCreditCardPaid}
+              />
+            )}
+            {activeRoute === 'finance' && (
+              <FinanceView
+                finance={snapshot.finance}
+                onUpdateFinance={handleUpdateFinance}
+              />
+            )}
+            {activeRoute === 'inventory' && (
+              <InventoryView
+                inventory={snapshot.inventory}
+                invoicesAndCosts={snapshot.invoicesAndCosts}
+                onUpdateInventory={handleUpdateInventory}
+                onNotify={notify}
+              />
+            )}
+            {activeRoute === 'listings' && (
+              <ListingsView
+                listings={snapshot.listings}
+                onUpdateListings={handleUpdateListings}
+                onNotify={notify}
+              />
+            )}
+            {activeRoute === 'channel-pricing' && (
+              <ChannelPricingView
+                pricing={snapshot.channelPricing}
+                onUpdatePricing={handleUpdatePricing}
+                onNotify={notify}
+              />
+            )}
+            {activeRoute === 'sales-monthly' && (
+              <MonthlySalesView
+                monthlySales={snapshot.monthlySales}
+                onAddSaleRecord={handleAddSaleRecord}
+                onDeleteSaleRecord={handleDeleteSaleRecord}
+                inventoryGameNames={inventoryGameNames}
+              />
+            )}
+            {activeRoute === 'sales-summary' && (
+              <SalesSummaryView
+                monthlySales={snapshot.monthlySales}
+                notes={snapshot.tiflisSummaryNotes}
+              />
+            )}
+            {activeRoute === 'profit-analysis' && (
+              <ProfitAnalysisView
+                profitAnalysis={snapshot.profitAnalysis}
+                onUpdateProfitAnalysis={handleUpdateProfitAnalysis}
+              />
+            )}
+            {activeRoute === 'invoices-costs' && (
+              <InvoicesCostView
+                invoicesAndCosts={snapshot.invoicesAndCosts}
+                onUpdateInvoicesAndCosts={handleUpdateInvoicesAndCosts}
+              />
+            )}
+            {activeRoute === 'settings' && (
+              <SettingsView
+                snapshot={snapshot}
+                onSaveProfile={handleSaveProfile}
+                onRestoreBackup={persistSnapshot}
+                onNotify={notify}
+              />
+            )}
+          </Suspense>
+        </main>
+      </div>
+
+      <MobileBottomNav
+        activeRoute={activeRoute}
+        onNavigate={setActiveRoute}
+        onOpenMenu={() => setMobileMenuOpen(true)}
+      />
+
+      {toast && (
+        <div className="limbi-toast-in fixed bottom-20 lg:bottom-6 right-4 z-[90] flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#0B1D3A] text-white text-xs font-bold shadow-xl border border-white/15">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-slate-400 hover:text-white ml-1"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default ProtectedDashboard;

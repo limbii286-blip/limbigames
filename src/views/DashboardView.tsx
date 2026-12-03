@@ -1,0 +1,620 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Wallet,
+  Boxes,
+  ArrowRight,
+  CreditCard,
+  Landmark,
+  Banknote,
+  TrendingUp,
+  Plus,
+  CheckCircle2,
+  Clock,
+  Info,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts';
+import { NavRoute, PortalSnapshot } from '../types';
+import { computeFinance, computeInventory, computeMonthlySheet } from '../utils/calculations';
+import { formatPct, formatTry, formatTryExact } from '../utils/format';
+import { KpiCard } from '../components/common/KpiCard';
+import { StatusBadge } from '../components/common/StatusBadge';
+
+interface DashboardViewProps {
+  snapshot: PortalSnapshot;
+  onNavigate: (route: NavRoute) => void;
+  onQuickAddSale: () => void;
+  onToggleExpensePaid: (id: string) => void;
+  onToggleIncomeReceived: (id: string) => void;
+  onToggleCreditCardPaid: (id: string) => void;
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  snapshot,
+  onNavigate,
+  onQuickAddSale,
+  onToggleExpensePaid,
+  onToggleIncomeReceived,
+  onToggleCreditCardPaid,
+}) => {
+  const [chartTab, setChartTab] = useState<'channels' | 'profit'>('channels');
+
+  const fin = useMemo(() => computeFinance(snapshot.finance), [snapshot.finance]);
+  const inv = useMemo(() => computeInventory(snapshot.inventory), [snapshot.inventory]);
+
+  const decSheet = useMemo(
+    () => snapshot.monthlySales.find((m) => m.id === '2026-12'),
+    [snapshot.monthlySales]
+  );
+  const decComputed = useMemo(
+    () => (decSheet ? computeMonthlySheet(decSheet) : null),
+    [decSheet]
+  );
+
+  const decDailyAvg = useMemo(() => {
+    if (!decSheet || !decComputed) return 0;
+    const maxDay = decSheet.records.reduce((mx, r) => Math.max(mx, Number(r.day) || 0), 0);
+    return maxDay > 0 ? decComputed.totalNetAmount / maxDay : decComputed.totalNetAmount;
+  }, [decSheet, decComputed]);
+
+  const febNovStats = useMemo(() => {
+    const sheets = snapshot.monthlySales.filter((m) => m.id !== '2026-12');
+    let dolap = 0;
+    let gardrops = 0;
+    let sahibinden = 0;
+    let bestMonth = '';
+    let bestAmount = 0;
+
+    const monthlyRows = sheets.map((s) => {
+      const c = computeMonthlySheet(s);
+      dolap += c.byChannel.Dolap.netTotal;
+      gardrops += c.byChannel.Gardrops.netTotal;
+      sahibinden += c.byChannel.Sahibinden.netTotal;
+      if (c.totalNetAmount > bestAmount) {
+        bestAmount = c.totalNetAmount;
+        bestMonth = s.monthName;
+      }
+      return {
+        name: s.monthName.slice(0, 3),
+        fullName: s.monthName,
+        Dolap: Math.round(c.byChannel.Dolap.netTotal),
+        Gardrops: Math.round(c.byChannel.Gardrops.netTotal),
+        Sahibinden: Math.round(c.byChannel.Sahibinden.netTotal),
+        Toplam: Math.round(c.totalNetAmount),
+      };
+    });
+
+    const total = dolap + gardrops + sahibinden;
+    return {
+      total,
+      dolap,
+      gardrops,
+      sahibinden,
+      bestMonth,
+      bestAmount,
+      monthlyRows,
+    };
+  }, [snapshot.monthlySales]);
+
+  const profitChartData = useMemo(() => {
+    const months = ['Ağustos', 'Eylül', 'Ekim'];
+    return months.map((m) => {
+      const rows = snapshot.profitAnalysis.saleCostRows.filter((r) => r.month === m);
+      const revenue = rows.reduce((s, r) => s + r.netAmount, 0);
+      const cost = rows.reduce((s, r) => s + r.cost, 0);
+      const profit = rows.reduce((s, r) => s + r.profit, 0);
+      return {
+        name: m,
+        Gelir: Math.round(revenue),
+        Maliyet: Math.round(cost),
+        NetKar: Math.round(profit),
+      };
+    });
+  }, [snapshot.profitAnalysis.saleCostRows]);
+
+  const platformPieData = useMemo(
+    () => [
+      { name: 'Sahibinden', value: Math.round(febNovStats.sahibinden), color: '#0B1D3A' },
+      { name: 'Dolap', value: Math.round(febNovStats.dolap), color: '#A81B33' },
+      { name: 'Gardrops', value: Math.round(febNovStats.gardrops), color: '#C59B5F' },
+    ],
+    [febNovStats]
+  );
+
+  const creditItem = snapshot.finance.fixedExpenses.find((e) =>
+    e.title.toLowerCase().includes('kredi')
+  );
+  const rentItem = snapshot.finance.fixedExpenses.find((e) =>
+    e.title.toLowerCase().includes('kira')
+  );
+  const salaryItem = snapshot.finance.otherIncome.find((i) =>
+    i.title.toLowerCase().includes('maaş')
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Row 1: Two Signature Executive Cards */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        {/* Finans & Nakit Kartı */}
+        <div className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#061226] via-[#0B1D3A] to-[#132E59] text-white shadow-lg border border-slate-800/40 min-h-[220px] flex flex-col justify-between">
+          <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-[#C59B5F]/10 blur-2xl pointer-events-none" />
+          <div className="relative z-10 p-5 sm:p-6 flex flex-col h-full justify-between gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#C41E3A] text-[10.5px] font-bold tracking-wider uppercase">
+                  <Wallet className="w-3.5 h-3.5" />
+                  FİNANSAL ÖZET
+                </span>
+                <h2 className="mt-2.5 text-xl sm:text-2xl font-extrabold tracking-tight">
+                  Nakit Akışı &amp; Portföy Durumu
+                </h2>
+                <p className="mt-1 text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                  Anlık nakit, platformlardan gelecek tutarlar ve yatırım portföyü özeti.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('finance')}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition-colors border border-white/15"
+              >
+                <span>Finansa Git</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-white/10 backdrop-blur-md rounded-xl p-3 border border-white/15">
+              <div>
+                <div className="text-[11px] text-slate-300">Anlık Nakit</div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums">
+                  {formatTry(snapshot.finance.cashOnHand)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-300">Tamamlanacak</div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums text-emerald-300">
+                  {formatTry(fin.completableCash)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-300">Gelecek Oyun Parası</div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums text-amber-300">
+                  {formatTry(fin.pendingTotal)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-300">Yatırım</div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums">
+                  {formatTry(snapshot.finance.investments.amount)}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Envanter & Satış Kartı */}
+        <div className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#1C0B16] via-[#2B1020] to-[#0B1D3A] text-white shadow-lg border border-slate-800/40 min-h-[220px] flex flex-col justify-between">
+          <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-[#A81B33]/20 blur-2xl pointer-events-none" />
+          <div className="relative z-10 p-5 sm:p-6 flex flex-col h-full justify-between gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500 text-slate-950 text-[10.5px] font-bold tracking-wider uppercase">
+                  <Boxes className="w-3.5 h-3.5" />
+                  ENVANTER ÖZETİ
+                </span>
+                <h2 className="mt-2.5 text-xl sm:text-2xl font-extrabold tracking-tight">
+                  Sakarya &amp; İzmir Kutu Oyunu Stoğu
+                </h2>
+                <p className="mt-1 text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+                  Güncel stok adedi, tahmini getiri değeri ve hızlı satış girişi.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={onQuickAddSale}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#C41E3A] hover:bg-[#A81B33] text-xs font-bold shadow transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Satış Ekle</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('inventory')}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition-colors border border-white/15"
+                >
+                  <span>Envanter</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-white/10 backdrop-blur-md rounded-xl p-3 border border-white/15">
+              <div>
+                <div className="text-[11px] text-slate-300">Toplam Adet</div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums">
+                  {inv.totalQty} Adet
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-300">Tahmini Değer</div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums text-emerald-300">
+                  {formatTry(inv.totalValue)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-300">Sakarya</div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums">
+                  {inv.sakaryaQty} ({formatTry(inv.sakaryaValue)})
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-300">İzmir</div>
+                <div className="text-base sm:text-lg font-extrabold tabular-nums">
+                  {inv.izmirQty} ({formatTry(inv.izmirValue)})
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: 6 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5 sm:gap-4">
+        <KpiCard
+          title="Toplam Kalan KK Borcu"
+          value={formatTry(fin.totalCreditCardDebt)}
+          subtitle={`${snapshot.finance.creditCards.filter((c) => !c.isPaid).length} aktif kart`}
+          icon={CreditCard}
+          accent="crimson"
+        />
+        <KpiCard
+          title={`Kredi (${creditItem?.dueDateLabel || '08.12'})`}
+          value={formatTry(creditItem?.amount ?? 0)}
+          subtitle={creditItem?.isPaid ? 'Ödendi' : 'Ödenmedi'}
+          icon={Landmark}
+          accent={creditItem?.isPaid ? 'emerald' : 'amber'}
+        />
+        <KpiCard
+          title={`Kira (${rentItem?.dueDateLabel || '07.12'})`}
+          value={formatTry(rentItem?.amount ?? 0)}
+          subtitle={rentItem?.isPaid ? 'Ödendi' : 'Sonraki ödeme: 07.12'}
+          icon={Landmark}
+          accent={rentItem?.isPaid ? 'emerald' : 'navy'}
+        />
+        <KpiCard
+          title="Maaş (05.12)"
+          value={formatTry(salaryItem?.amount ?? 0)}
+          subtitle={salaryItem?.isReceived ? 'Yattı' : 'Ödenmedi (05.12 Yatacak)'}
+          icon={Banknote}
+          accent={salaryItem?.isReceived ? 'emerald' : 'navy'}
+        />
+        <KpiCard
+          title="Aralık Ayı Satışı"
+          value={formatTry(decComputed?.totalNetAmount ?? 0)}
+          subtitle={`Günlük ort. ${formatTry(Math.round(decDailyAvg))}`}
+          icon={TrendingUp}
+          accent="emerald"
+        />
+        <KpiCard
+          title="Şub–Kas Toplam Ciro"
+          value={formatTry(febNovStats.total)}
+          subtitle={`En iyi: ${febNovStats.bestMonth} (${formatTry(febNovStats.bestAmount)})`}
+          icon={TrendingUp}
+          accent="navy"
+        />
+      </div>
+
+      {/* Row 3: Charts */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+        {/* Monthly Chart */}
+        <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                {chartTab === 'channels'
+                  ? 'Aylık Kanal Bazlı Satışlar (Şubat – Kasım 2026)'
+                  : 'Ağustos – Ekim Net Kâr & Maliyet Analizi'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {chartTab === 'channels'
+                  ? 'Dolap, Gardrops ve Sahibinden net girişleri (TL)'
+                  : 'Satış geliri, ürün maliyeti ve net kâr karşılaştırması'}
+              </p>
+            </div>
+            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setChartTab('channels')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  chartTab === 'channels'
+                    ? 'bg-white text-[#0B1D3A] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Kanal Dağılımı
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartTab('profit')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  chartTab === 'profit'
+                    ? 'bg-white text-[#0B1D3A] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Kâr Analizi
+              </button>
+            </div>
+          </div>
+
+          <div className="h-[280px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              {chartTab === 'channels' ? (
+                <BarChart data={febNovStats.monthlyRows}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
+                  <Tooltip
+                    formatter={(val: number) => formatTry(val)}
+                    contentStyle={{ borderRadius: 12, borderColor: '#CBD5E1', fontSize: 12 }}
+                  />
+                  <Bar dataKey="Sahibinden" stackId="a" fill="#0B1D3A" radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="Dolap" stackId="a" fill="#A81B33" />
+                  <Bar dataKey="Gardrops" stackId="a" fill="#C59B5F" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              ) : (
+                <BarChart data={profitChartData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#64748B' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
+                  <Tooltip
+                    formatter={(val: number) => formatTry(val)}
+                    contentStyle={{ borderRadius: 12, borderColor: '#CBD5E1', fontSize: 12 }}
+                  />
+                  <Bar dataKey="Gelir" fill="#0B1D3A" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Maliyet" fill="#94A3B8" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="NetKar" name="Net Kâr" fill="#059669" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              )}
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Platform Share Donut */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5 flex flex-col justify-between">
+          <div>
+            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+              Platform Payları (Şub–Kas)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Toplam {formatTryExact(febNovStats.total)} net ciro dağılımı
+            </p>
+          </div>
+
+          <div className="h-[200px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={platformPieData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={52}
+                  outerRadius={78}
+                  paddingAngle={3}
+                >
+                  {platformPieData.map((entry) => (
+                    <Cell key={entry.name} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(val: number) => formatTry(val)} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="space-y-2">
+            {platformPieData.map((p) => {
+              const pct = febNovStats.total > 0 ? p.value / febNovStats.total : 0;
+              return (
+                <div key={p.name} className="flex items-center justify-between text-xs">
+                  <span className="flex items-center gap-2 font-semibold text-slate-700">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full"
+                      style={{ backgroundColor: p.color }}
+                    />
+                    {p.name}
+                  </span>
+                  <span className="tabular-nums font-bold text-slate-900">
+                    {formatTry(p.value)} ({formatPct(pct)})
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 4: Payment Calendar & Recent Aralık Sales */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Upcoming Payments & Income */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                Aralık Ödeme &amp; Gelir Takvimi
+              </h3>
+              <p className="text-xs text-slate-500">Durumu değiştirmek için satıra tıklayın</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('finance')}
+              className="text-xs font-bold text-[#A81B33] hover:underline"
+            >
+              Tümünü Yönet →
+            </button>
+          </div>
+          <div className="space-y-2">
+            {snapshot.finance.otherIncome.map((inc) => (
+              <div
+                key={inc.id}
+                onClick={() => onToggleIncomeReceived(inc.id)}
+                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {inc.isReceived ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-sky-600 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{inc.title}</div>
+                    <div className="text-[11px] text-slate-500">{inc.dueNote}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
+                    +{formatTry(inc.amount)}
+                  </span>
+                  <StatusBadge
+                    label={inc.isReceived ? 'Yattı' : 'Bekleniyor'}
+                    tone={inc.isReceived ? 'emerald' : 'sky'}
+                  />
+                </div>
+              </div>
+            ))}
+
+            {snapshot.finance.fixedExpenses.map((exp) => (
+              <div
+                key={exp.id}
+                onClick={() => onToggleExpensePaid(exp.id)}
+                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {exp.isPaid ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{exp.title}</div>
+                    <div className="text-[11px] text-slate-500">{exp.statusNote}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-xs font-extrabold text-slate-900 tabular-nums">
+                    -{formatTry(exp.amount)}
+                  </span>
+                  <StatusBadge
+                    label={exp.isPaid ? 'Ödendi' : 'Ödenmedi'}
+                    tone={exp.isPaid ? 'emerald' : 'amber'}
+                  />
+                </div>
+              </div>
+            ))}
+
+            {snapshot.finance.creditCards.map((cc) => (
+              <div
+                key={cc.id}
+                onClick={() => onToggleCreditCardPaid(cc.id)}
+                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {cc.isPaid ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <CreditCard className="w-4 h-4 text-[#A81B33] shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{cc.bank}</div>
+                    <div className="text-[11px] text-slate-500">
+                      Kesim: {cc.cutoffDate} · Son Ödeme: {cc.dueDate}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-xs font-extrabold text-slate-900 tabular-nums">
+                    {formatTry(cc.remainingAmount)}
+                  </span>
+                  <StatusBadge
+                    label={cc.isPaid ? 'Ödendi' : 'Açık'}
+                    tone={cc.isPaid ? 'emerald' : 'crimson'}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Recent Sales & Info Note */}
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Aralık 2026 Satış Kayıtları
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Toplam {decComputed?.totalRecords || 0} işlem ·{' '}
+                  {formatTry(decComputed?.totalNetAmount || 0)} net
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('sales-monthly')}
+                className="text-xs font-bold text-[#0B1D3A] hover:underline"
+              >
+                Tüm Aylar →
+              </button>
+            </div>
+            <div className="space-y-2">
+              {(decSheet?.records || []).map((rec) => (
+                <div
+                  key={rec.id}
+                  className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge label={rec.channel} tone="navy" />
+                      <span className="text-xs font-bold text-slate-900">{rec.item}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      {rec.day}.12.2026 · Liste: {formatTry(rec.listPrice)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-extrabold text-emerald-700 tabular-nums">
+                      +{formatTry(rec.netAmount)}
+                    </div>
+                    {rec.ratio ? (
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        {formatPct(rec.ratio)}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {snapshot.profile.notes && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
+              <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-900 leading-relaxed">{snapshot.profile.notes}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
