@@ -16,6 +16,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   const isSalesTab = activeRoute === 'sales-monthly' || activeRoute === 'sales-summary';
   const isMenuTab =
     activeRoute === 'profit-analysis' ||
+    activeRoute === 'batch-roi' ||
     activeRoute === 'invoices-costs' ||
     activeRoute === 'channel-pricing' ||
     activeRoute === 'listings' ||

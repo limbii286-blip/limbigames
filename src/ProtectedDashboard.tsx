@@ -44,6 +44,9 @@ const SalesSummaryView = lazy(() =>
 const ProfitAnalysisView = lazy(() =>
   import('./views/ProfitAnalysisView').then((m) => ({ default: m.ProfitAnalysisView }))
 );
+const BatchRoiView = lazy(() =>
+  import('./views/BatchRoiView').then((m) => ({ default: m.BatchRoiView }))
+);
 const InvoicesCostView = lazy(() =>
   import('./views/InvoicesCostView').then((m) => ({ default: m.InvoicesCostView }))
 );
@@ -316,6 +319,7 @@ export function ProtectedDashboard() {
         unpaidFinanceCount={unpaidFinanceCount}
         totalInventoryQty={invSummary.totalQty}
         listingsCount={snapshot.listings.length}
+        invoicesCount={snapshot.invoicesAndCosts.invoices.length}
         sakaryaQty={invSummary.sakaryaQty}
         izmirQty={invSummary.izmirQty}
         mobileOpen={mobileMenuOpen}
@@ -406,6 +410,13 @@ export function ProtectedDashboard() {
               <ProfitAnalysisView
                 profitAnalysis={snapshot.profitAnalysis}
                 onUpdateProfitAnalysis={handleUpdateProfitAnalysis}
+                onNavigate={setActiveRoute}
+              />
+            )}
+            {activeRoute === 'batch-roi' && (
+              <BatchRoiView
+                invoicesAndCosts={snapshot.invoicesAndCosts}
+                monthlySales={snapshot.monthlySales}
               />
             )}
             {activeRoute === 'invoices-costs' && (

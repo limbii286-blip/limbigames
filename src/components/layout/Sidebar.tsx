@@ -14,6 +14,7 @@ import {
   LogOut,
   BarChart3,
   Receipt,
+  Rocket,
 } from 'lucide-react';
 import { NavRoute } from '../../types';
 import { LimbiLogo } from '../brand/LimbiLogo';
@@ -24,6 +25,7 @@ interface SidebarProps {
   unpaidFinanceCount: number;
   totalInventoryQty: number;
   listingsCount: number;
+  invoicesCount: number;
   sakaryaQty: number;
   izmirQty: number;
   mobileOpen: boolean;
@@ -80,6 +82,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   unpaidFinanceCount,
   totalInventoryQty,
   listingsCount,
+  invoicesCount,
   sakaryaQty,
   izmirQty,
   mobileOpen,
@@ -293,6 +296,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
         </div>
+
+        <button
+          onClick={() => handleNav('batch-roi')}
+          className={navItemClass(activeRoute === 'batch-roi')}
+        >
+          <span className="flex items-center gap-3">
+            <Rocket className="w-4 h-4 shrink-0" />
+            <span>Sefer Yatırımları</span>
+          </span>
+          <span className="px-2 py-0.5 text-[10.5px] font-bold rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
+            {invoicesCount}
+          </span>
+        </button>
 
         <button
           onClick={() => handleNav('channel-pricing')}

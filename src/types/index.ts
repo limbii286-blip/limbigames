@@ -7,6 +7,7 @@ export type NavRoute =
   | 'sales-monthly'
   | 'sales-summary'
   | 'profit-analysis'
+  | 'batch-roi'
   | 'invoices-costs'
   | 'settings';
 

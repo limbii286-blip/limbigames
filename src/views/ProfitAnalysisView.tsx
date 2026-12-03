@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Calculator, TrendingUp, Info, Search, Plus, Trash2 } from 'lucide-react';
-import { ProfitAnalysisState, SaleCostRow, SalesChannel } from '../types';
+import { NavRoute, ProfitAnalysisState, SaleCostRow, SalesChannel } from '../types';
 import { formatPct, formatTry, formatTryExact, normalizeTrLower } from '../utils/format';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -9,11 +9,13 @@ import { Modal } from '../components/common/Modal';
 interface ProfitAnalysisViewProps {
   profitAnalysis: ProfitAnalysisState;
   onUpdateProfitAnalysis: (next: ProfitAnalysisState) => Promise<void>;
+  onNavigate?: (route: NavRoute) => void;
 }
 
 export const ProfitAnalysisView: React.FC<ProfitAnalysisViewProps> = ({
   profitAnalysis,
   onUpdateProfitAnalysis,
+  onNavigate,
 }) => {
   const [monthFilter, setMonthFilter] = useState<string>('all');
   const [channelFilter, setChannelFilter] = useState<'all' | SalesChannel>('all');
@@ -295,6 +297,16 @@ export const ProfitAnalysisView: React.FC<ProfitAnalysisViewProps> = ({
                 </span>
               </div>
             </div>
+
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('batch-roi')}
+                className="w-full py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-amber-300 transition-colors"
+              >
+                Tüm Seferleri Gör (4 Sefer) →
+              </button>
+            )}
           </div>
         </div>
       </div>

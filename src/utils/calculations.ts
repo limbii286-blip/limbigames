@@ -290,3 +290,224 @@ export function computeInvoicesAndCosts(state: InvoicesAndCostsState): {
 
   return { invoiceHeaders, invoiceLines, gameAvgCosts, totals };
 }
+
+// ============================================================================
+// Sefer (Satın Alma) Bazlı Yatırım Geri Dönüş Analizi
+// ============================================================================
+
+export interface BatchSaleEntry {
+  date: string; // YYYY-MM-DD
+  channel: SalesChannel;
+  item: string;
+  netAmount: number;
+}
+
+export interface BatchRoiComputed {
+  invoiceNo: string;
+  partyTitle: string;
+  date: string;
+  nextDate: string | null;
+  periodStart: string;
+  periodEnd: string | null;
+  periodLabel: string;
+  totalGel: number;
+  exchangeRate: number;
+  goodsCostTry: number;
+  extraExpense: number;
+  totalCostTry: number;
+  totalQty: number;
+  gameCount: number;
+  salesRevenue: number;
+  salesCount: number;
+  recoveredRatio: number;
+  remaining: number;
+  netAfterCost: number;
+  paybackDate: string | null;
+  paybackDays: number | null;
+  firstWindowLabel: string;
+  firstWindowRevenue: number;
+  firstWindowRatio: number;
+  firstWindowRemaining: number;
+  byChannel: Record<SalesChannel, number>;
+  cumulativeSeries: Array<{ date: string; label: string; fullName: string; cumulative: number; cost: number }>;
+  lines: Array<{ game: string; qty: number; totalGel: number; totalCostTry: number; unitCostTry: number }>;
+  isOpen: boolean;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function diffDays(a: string, b: string): number {
+  const da = new Date(`${a}T00:00:00`).getTime();
+  const db = new Date(`${b}T00:00:00`).getTime();
+  return Math.round((db - da) / 86400000);
+}
+
+export function formatIsoTr(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+export function collectDatedSales(monthlySales: MonthlySalesSheet[]): BatchSaleEntry[] {
+  const out: BatchSaleEntry[] = [];
+  for (const sheet of monthlySales) {
+    for (const r of sheet.records) {
+      const dayNum = Number(String(r.day).trim());
+      if (!dayNum || Number.isNaN(dayNum)) continue;
+      if (r.netAmount === null || r.netAmount === undefined) continue;
+      out.push({
+        date: `${sheet.id}-${pad2(dayNum)}`,
+        channel: r.channel,
+        item: r.item,
+        netAmount: Number(r.netAmount) || 0,
+      });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Her satın alma seferi için yatırım geri dönüşünü hesaplar.
+ * Dönem: sefer tarihinden sonraki gün → bir sonraki sefer tarihi (dahil).
+ * Son sefer için dönem bugüne kadar açıktır.
+ */
+export function computeBatchRoi(
+  invoicesAndCosts: InvoicesAndCostsState,
+  monthlySales: MonthlySalesSheet[]
+): BatchRoiComputed[] {
+  const { invoiceHeaders, invoiceLines } = computeInvoicesAndCosts(invoicesAndCosts);
+  const sales = collectDatedSales(monthlySales);
+  const sorted = [...invoiceHeaders].sort((a, b) => a.date.localeCompare(b.date));
+  const lastSaleDate = sales.length > 0 ? sales[sales.length - 1].date : null;
+
+  return sorted.map((inv, idx) => {
+    const next = sorted[idx + 1];
+    const nextDate = next ? next.date : null;
+    const periodStart = addDays(inv.date, 1);
+    const periodEnd = nextDate;
+    const isOpen = !nextDate;
+
+    const windowSales = sales.filter(
+      (s) => s.date >= periodStart && (periodEnd === null || s.date <= periodEnd)
+    );
+
+    const byChannel: Record<SalesChannel, number> = { Dolap: 0, Gardrops: 0, Sahibinden: 0 };
+    let cumulative = 0;
+    let paybackDate: string | null = null;
+    const dailyMap = new Map<string, number>();
+
+    for (const s of windowSales) {
+      byChannel[s.channel] += s.netAmount;
+      dailyMap.set(s.date, (dailyMap.get(s.date) || 0) + s.netAmount);
+    }
+
+    const cumulativeSeries: BatchRoiComputed['cumulativeSeries'] = [
+      {
+        date: inv.date,
+        label: formatIsoTr(inv.date).slice(0, 5),
+        fullName: `${formatIsoTr(inv.date)} (Alış Tarihi)`,
+        cumulative: 0,
+        cost: Math.round(inv.totalCostTry),
+      },
+    ];
+    for (const [date, amount] of Array.from(dailyMap.entries()).sort((a, b) =>
+      a[0].localeCompare(b[0])
+    )) {
+      cumulative += amount;
+      if (!paybackDate && cumulative >= inv.totalCostTry) paybackDate = date;
+      cumulativeSeries.push({
+        date,
+        label: formatIsoTr(date).slice(0, 5),
+        fullName: formatIsoTr(date),
+        cumulative: Math.round(cumulative),
+        cost: Math.round(inv.totalCostTry),
+      });
+    }
+
+    const salesRevenue = cumulative;
+    const ratio = inv.totalCostTry > 0 ? salesRevenue / inv.totalCostTry : 0;
+
+    // İlk 15 gün (erken hız) penceresi: alıştan sonraki gün → +17 gün (örn. 14.10 → 15–31 Ekim)
+    const firstWindowStart = periodStart;
+    const plus17 = addDays(inv.date, 17);
+    const firstWindowEnd = nextDate && nextDate < plus17 ? nextDate : plus17;
+    const firstWindowSales = sales.filter(
+      (s) => s.date >= firstWindowStart && s.date <= firstWindowEnd
+    );
+    const firstWindowRevenue = firstWindowSales.reduce((sum, s) => sum + s.netAmount, 0);
+    const firstWindowRatio = inv.totalCostTry > 0 ? firstWindowRevenue / inv.totalCostTry : 0;
+    const firstWindowRemaining = Math.max(0, inv.totalCostTry - firstWindowRevenue);
+    const firstWindowLabel = `${formatIsoTr(firstWindowStart).slice(0, 5)}–${formatIsoTr(
+      firstWindowEnd
+    ).slice(0, 5)} (İlk 15 gün)`;
+
+    const partyDateLabel = new Date(`${inv.date}T00:00:00`).toLocaleDateString('tr-TR', {
+      day: 'numeric',
+      month: 'long',
+    });
+    const partyTitle = `${partyDateLabel} Partisi`;
+
+    const lineAgg = new Map<string, { qty: number; totalGel: number; totalCostTry: number }>();
+    for (const l of invoiceLines.filter((x) => x.invoiceNo === inv.invoiceNo)) {
+      const cur = lineAgg.get(l.game) || { qty: 0, totalGel: 0, totalCostTry: 0 };
+      cur.qty += Number(l.qty) || 0;
+      cur.totalGel += Number(l.totalGel) || 0;
+      cur.totalCostTry += l.totalCostTry;
+      lineAgg.set(l.game, cur);
+    }
+    const lines = Array.from(lineAgg.entries())
+      .map(([game, v]) => ({
+        game,
+        qty: v.qty,
+        totalGel: v.totalGel,
+        totalCostTry: v.totalCostTry,
+        unitCostTry: v.qty > 0 ? v.totalCostTry / v.qty : 0,
+      }))
+      .sort((a, b) => b.totalCostTry - a.totalCostTry);
+
+    const effectiveEnd = periodEnd || lastSaleDate;
+    const periodLabel = `${formatIsoTr(periodStart)} – ${
+      periodEnd ? formatIsoTr(periodEnd) : `${formatIsoTr(effectiveEnd)} (devam ediyor)`
+    }`;
+
+    return {
+      invoiceNo: inv.invoiceNo,
+      partyTitle,
+      date: inv.date,
+      nextDate,
+      periodStart,
+      periodEnd,
+      periodLabel,
+      totalGel: inv.totalGel,
+      exchangeRate: inv.exchangeRate,
+      goodsCostTry: inv.goodsCostTry,
+      extraExpense: inv.extraExpense,
+      totalCostTry: inv.totalCostTry,
+      totalQty: inv.totalQty,
+      gameCount: lines.length,
+      salesRevenue,
+      salesCount: windowSales.length,
+      recoveredRatio: ratio,
+      remaining: Math.max(0, inv.totalCostTry - salesRevenue),
+      netAfterCost: salesRevenue - inv.totalCostTry,
+      paybackDate,
+      paybackDays: paybackDate ? diffDays(inv.date, paybackDate) : null,
+      firstWindowLabel,
+      firstWindowRevenue,
+      firstWindowRatio,
+      firstWindowRemaining,
+      byChannel,
+      cumulativeSeries,
+      lines,
+      isOpen,
+    };
+  });
+}

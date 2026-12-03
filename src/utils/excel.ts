@@ -1,6 +1,7 @@
 import type * as XLSXType from 'xlsx';
 import { PortalSnapshot } from '../types';
 import {
+  computeBatchRoi,
   computeFinance,
   computeInventory,
   computeInvoicesAndCosts,
@@ -279,6 +280,43 @@ export async function exportLimbigamesWorkbook(snapshot: PortalSnapshot): Promis
       invRows
     ),
     'Fatura Maliyetleri'
+  );
+
+  // 10. Sefer Yatırımları (Parti Bazlı Geri Dönüş)
+  const batchRoi = computeBatchRoi(snapshot.invoicesAndCosts, snapshot.monthlySales);
+  XLSX.utils.book_append_sheet(
+    wb,
+    buildSheet(
+      XLSX,
+      'Limbigames — Sefer Yatırımları (Parti Bazlı Geri Dönüş)',
+      [
+        'Fatura No',
+        'Parti',
+        'Alış Tarihi',
+        'Dönem',
+        'Adet',
+        'Toplam Maliyet (TL)',
+        'Dönem Satış Geliri (TL)',
+        'Geri Dönüş (%)',
+        'Kalan / Artı (TL)',
+        'İlk 15 Gün Geliri (TL)',
+        'Amortisman (Gün)',
+      ],
+      batchRoi.map((b) => [
+        b.invoiceNo,
+        b.partyTitle,
+        b.date,
+        b.periodLabel,
+        b.totalQty,
+        Number(b.totalCostTry.toFixed(2)),
+        Number(b.salesRevenue.toFixed(2)),
+        Number((b.recoveredRatio * 100).toFixed(2)),
+        Number((b.remaining > 0 ? b.remaining : b.netAfterCost).toFixed(2)),
+        Number(b.firstWindowRevenue.toFixed(2)),
+        b.paybackDays ?? 'Devam ediyor',
+      ])
+    ),
+    'Sefer Yatırımları'
   );
 
   XLSX.writeFile(

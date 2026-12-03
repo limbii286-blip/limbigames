@@ -134,6 +134,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       'sales-monthly': 'Satış Analizi / Aylık Satışlar',
       'sales-summary': 'Satış Analizi / Tiflis Sonrası Özet',
       'profit-analysis': 'Maliyet & Kâr / Aylık & Satış Bazlı',
+      'batch-roi': 'Sefer Yatırımları (Parti Bazlı Geri Dönüş)',
       'invoices-costs': 'Maliyet & Kâr / Fatura & Oyun Maliyeti',
       'channel-pricing': 'Kanal Bazlı Satış Fiyatları',
       listings: 'İlan Metinleri (73 Oyun)',
@@ -235,6 +236,14 @@ export const TopBar: React.FC<TopBarProps> = ({
         sub: 'Ağustos–Ekim net kâr ve 14 Ekim partisi ROI',
         route: 'profit-analysis',
         kind: 'sales',
+      },
+      {
+        id: 'mod-batch-roi',
+        categoryLabel: 'Modül',
+        label: 'Sefer Yatırımları',
+        sub: `${snapshot.invoicesAndCosts.invoices.length} satın alma seferi · geri dönüş ve amortisman analizi`,
+        route: 'batch-roi',
+        kind: 'finance',
       },
       {
         id: 'mod-invoices',
