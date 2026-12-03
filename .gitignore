@@ -6,3 +6,5 @@ dist-spark
 .env.*
 *.local
 .DS_Store
+firebase-debug.log
+*-debug.log
