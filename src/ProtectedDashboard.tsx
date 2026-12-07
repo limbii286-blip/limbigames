@@ -7,6 +7,7 @@ import { db } from './firestoreClient';
 import {
   FinanceState,
   InventoryItem,
+  InventoryLocation,
   InvoicesAndCostsState,
   ListingItem,
   MonthlySaleRecord,
@@ -335,7 +336,7 @@ export function ProtectedDashboard() {
   const handleAddSaleRecord = async (
     monthId: string,
     record: Omit<MonthlySaleRecord, 'id'>,
-    deductItems?: Array<{ game: string; qty: number }>
+    deductItems?: Array<{ game: string; qty: number; location?: InventoryLocation }>
   ) => {
     if (!snapshotRef.current) return;
     const cur = snapshotRef.current;
@@ -350,15 +351,29 @@ export function ProtectedDashboard() {
       for (const d of deductItems) {
         let remaining = Math.max(0, Math.floor(Number(d.qty) || 0));
         if (remaining <= 0) continue;
-        for (const invItem of nextInventory) {
-          if (remaining <= 0) break;
-          if (invItem.game === d.game && invItem.qty > 0) {
-            const take = Math.min(invItem.qty, remaining);
-            const unitEst = invItem.qty > 0 ? invItem.estimatedRevenue / invItem.qty : 0;
-            invItem.qty -= take;
-            invItem.estimatedRevenue = Math.max(0, Math.round(unitEst * invItem.qty));
-            remaining -= take;
+
+        const deductPass = (matchLocation?: InventoryLocation) => {
+          for (const invItem of nextInventory) {
+            if (remaining <= 0) break;
+            if (
+              invItem.game === d.game &&
+              invItem.qty > 0 &&
+              (!matchLocation || invItem.location === matchLocation)
+            ) {
+              const take = Math.min(invItem.qty, remaining);
+              const unitEst = invItem.qty > 0 ? invItem.estimatedRevenue / invItem.qty : 0;
+              invItem.qty -= take;
+              invItem.estimatedRevenue = Math.max(0, Math.round(unitEst * invItem.qty));
+              remaining -= take;
+            }
           }
+        };
+
+        if (d.location) {
+          deductPass(d.location);
+        }
+        if (remaining > 0) {
+          deductPass();
         }
       }
     }
@@ -515,6 +530,7 @@ export function ProtectedDashboard() {
             {activeRoute === 'sales-monthly' && (
               <MonthlySalesView
                 monthlySales={snapshot.monthlySales}
+                inventory={snapshot.inventory}
                 onAddSaleRecord={handleAddSaleRecord}
                 onDeleteSaleRecord={handleDeleteSaleRecord}
                 onToggleSalePaymentStatus={handleToggleSalePaymentStatus}

@@ -9,7 +9,13 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
-import { MonthlySaleRecord, MonthlySalesSheet, SalesChannel } from '../types';
+import {
+  InventoryItem,
+  InventoryLocation,
+  MonthlySaleRecord,
+  MonthlySalesSheet,
+  SalesChannel,
+} from '../types';
 import { computeMonthlySheet, computePendingSalesFromMonthly } from '../utils/calculations';
 import { formatPct, formatTry, formatTryExact } from '../utils/format';
 import { Modal } from '../components/common/Modal';
@@ -18,10 +24,11 @@ import { ChartTooltip } from '../components/common/ChartTooltip';
 
 interface MonthlySalesViewProps {
   monthlySales: MonthlySalesSheet[];
+  inventory: InventoryItem[];
   onAddSaleRecord: (
     monthId: string,
     record: Omit<MonthlySaleRecord, 'id'>,
-    deductItems?: Array<{ game: string; qty: number }>
+    deductItems?: Array<{ game: string; qty: number; location?: InventoryLocation }>
   ) => Promise<void>;
   onDeleteSaleRecord: (monthId: string, recordId: string) => Promise<void>;
   onToggleSalePaymentStatus: (monthId: string, recordId: string) => void;
@@ -32,10 +39,12 @@ interface SaleRowInput {
   id: string;
   game: string;
   qty: number;
+  location?: InventoryLocation;
 }
 
 export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
   monthlySales,
+  inventory,
   onAddSaleRecord,
   onDeleteSaleRecord,
   onToggleSalePaymentStatus,
@@ -111,21 +120,49 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
 
   const inventoryNameSet = useMemo(() => new Set(inventoryGameNames), [inventoryGameNames]);
 
+  const stockByGame = useMemo(() => {
+    const map = new Map<string, { Sakarya: number; İzmir: number }>();
+    for (const item of inventory) {
+      const qty = Number(item.qty) || 0;
+      if (qty <= 0) continue;
+      const cur = map.get(item.game) || { Sakarya: 0, İzmir: 0 };
+      if (item.location === 'Sakarya') cur.Sakarya += qty;
+      else cur.İzmir += qty;
+      map.set(item.game, cur);
+    }
+    return map;
+  }, [inventory]);
+
   const totalModalGames = useMemo(
     () => saleRows.reduce((s, r) => s + (r.game.trim() ? Math.max(1, Math.floor(r.qty) || 1) : 0), 0),
     [saleRows]
   );
 
   const matchedDeductItems = useMemo(() => {
-    const map = new Map<string, number>();
+    const map = new Map<string, { game: string; qty: number; location?: InventoryLocation }>();
     for (const r of saleRows) {
       const name = r.game.trim();
       if (!name || !inventoryNameSet.has(name)) continue;
       const qty = Math.max(1, Math.floor(Number(r.qty) || 1));
-      map.set(name, (map.get(name) || 0) + qty);
+      const stock = stockByGame.get(name);
+      const inBoth = Boolean(stock && stock.Sakarya > 0 && stock.İzmir > 0);
+      const resolvedLocation: InventoryLocation | undefined = inBoth
+        ? r.location || 'Sakarya'
+        : stock && stock.Sakarya > 0
+        ? 'Sakarya'
+        : stock && stock.İzmir > 0
+        ? 'İzmir'
+        : undefined;
+      const key = `${name}::${resolvedLocation || 'auto'}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.qty += qty;
+      } else {
+        map.set(key, { game: name, qty, location: resolvedLocation });
+      }
     }
-    return Array.from(map.entries()).map(([game, qty]) => ({ game, qty }));
-  }, [saleRows, inventoryNameSet]);
+    return Array.from(map.values());
+  }, [saleRows, inventoryNameSet, stockByGame]);
 
   const handleAddSaleRow = () => {
     setSaleRows((prev) => [
@@ -138,7 +175,10 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
     setSaleRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : prev));
   };
 
-  const handleUpdateSaleRow = (id: string, patch: Partial<Pick<SaleRowInput, 'game' | 'qty'>>) => {
+  const handleUpdateSaleRow = (
+    id: string,
+    patch: Partial<Pick<SaleRowInput, 'game' | 'qty' | 'location'>>
+  ) => {
     setSaleRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   };
 
@@ -527,48 +567,78 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
               </button>
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
-              {saleRows.map((row, idx) => (
-                <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-8">
-                    <input
-                      type="text"
-                      required={idx === 0}
-                      list="inv-games-list"
-                      value={row.game}
-                      onChange={(e) => handleUpdateSaleRow(row.id, { game: e.target.value })}
-                      placeholder={idx === 0 ? 'Örn: Catan (Replica)' : `Oyun ${idx + 1}`}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
-                    />
+              {saleRows.map((row, idx) => {
+                const stock = stockByGame.get(row.game.trim());
+                const inBothLocations = Boolean(stock && stock.Sakarya > 0 && stock.İzmir > 0);
+                const selectedLoc: InventoryLocation = row.location || 'Sakarya';
+                return (
+                  <div key={row.id} className="space-y-1.5">
+                    <div className="grid grid-cols-12 gap-2 items-center">
+                      <div className="col-span-8">
+                        <input
+                          type="text"
+                          required={idx === 0}
+                          list="inv-games-list"
+                          value={row.game}
+                          onChange={(e) => handleUpdateSaleRow(row.id, { game: e.target.value })}
+                          placeholder={idx === 0 ? 'Örn: Catan (Replica)' : `Oyun ${idx + 1}`}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                        />
+                      </div>
+                      <div className="col-span-3">
+                        <input
+                          type="number"
+                          min="1"
+                          max="99"
+                          value={row.qty}
+                          onChange={(e) =>
+                            handleUpdateSaleRow(row.id, {
+                              qty: Math.max(1, Math.floor(Number(e.target.value) || 1)),
+                            })
+                          }
+                          aria-label="Adet"
+                          title="Adet"
+                          className="w-full px-2 py-2 rounded-xl border border-slate-300 text-center font-bold tabular-nums"
+                        />
+                      </div>
+                      <div className="col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          disabled={saleRows.length <= 1}
+                          onClick={() => handleRemoveSaleRow(row.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:pointer-events-none"
+                          title="Satırı kaldır"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    {autoDeductInventory && inBothLocations && stock && (
+                      <div className="flex items-center gap-1.5 pl-1">
+                        <span className="text-[10.5px] font-bold text-slate-500">Lokasyon:</span>
+                        {(['Sakarya', 'İzmir'] as InventoryLocation[]).map((loc) => {
+                          const active = selectedLoc === loc;
+                          const count = loc === 'Sakarya' ? stock.Sakarya : stock.İzmir;
+                          return (
+                            <button
+                              key={loc}
+                              type="button"
+                              onClick={() => handleUpdateSaleRow(row.id, { location: loc })}
+                              className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border transition-colors ${
+                                active
+                                  ? 'bg-[#0B1D3A] text-white border-[#0B1D3A]'
+                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {loc} ({count} adet)
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                  <div className="col-span-3">
-                    <input
-                      type="number"
-                      min="1"
-                      max="99"
-                      value={row.qty}
-                      onChange={(e) =>
-                        handleUpdateSaleRow(row.id, {
-                          qty: Math.max(1, Math.floor(Number(e.target.value) || 1)),
-                        })
-                      }
-                      aria-label="Adet"
-                      title="Adet"
-                      className="w-full px-2 py-2 rounded-xl border border-slate-300 text-center font-bold tabular-nums"
-                    />
-                  </div>
-                  <div className="col-span-1 flex justify-end">
-                    <button
-                      type="button"
-                      disabled={saleRows.length <= 1}
-                      onClick={() => handleRemoveSaleRow(row.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:pointer-events-none"
-                      title="Satırı kaldır"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             <datalist id="inv-games-list">
               {inventoryGameNames.map((g) => (
@@ -617,7 +687,9 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
             {autoDeductInventory && (
               <p className="text-[11px] text-slate-500 pl-6">
                 {matchedDeductItems.length > 0
-                  ? `Düşülecek: ${matchedDeductItems.map((d) => `${d.game} (-${d.qty})`).join(', ')}`
+                  ? `Düşülecek: ${matchedDeductItems
+                      .map((d) => `${d.game} (-${d.qty}${d.location ? ` · ${d.location}` : ''})`)
+                      .join(', ')}`
                   : 'Listeden oyun seçildiğinde adet kadar stoktan düşülür.'}
               </p>
             )}
