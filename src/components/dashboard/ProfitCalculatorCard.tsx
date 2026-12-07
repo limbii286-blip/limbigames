@@ -34,10 +34,10 @@ export const ProfitCalculatorCard: React.FC<ProfitCalculatorCardProps> = ({
     [invoicesAndCosts, inventory]
   );
 
-  const gameCostMap = useMemo(() => {
-    const map = new Map<string, number>();
+  const gameOptionMap = useMemo(() => {
+    const map = new Map<string, (typeof gameOptions)[number]>();
     for (const g of gameOptions) {
-      map.set(g.game, g.pureUnitCostTry);
+      map.set(g.game, g);
     }
     return map;
   }, [gameOptions]);
@@ -53,9 +53,10 @@ export const ProfitCalculatorCard: React.FC<ProfitCalculatorCardProps> = ({
   const resolvedRows = useMemo(
     () =>
       rows.map((r) => {
-        const matchedGame =
-          r.game && gameCostMap.has(r.game) ? r.game : gameOptions[0]?.game || '';
-        const unitCost = gameCostMap.get(matchedGame) ?? 0;
+        const matchedOpt =
+          (r.game && gameOptionMap.get(r.game)) || gameOptions[0];
+        const matchedGame = matchedOpt?.game || '';
+        const unitCost = matchedOpt?.pureUnitCostTry ?? 0;
         const qty = Math.max(1, Math.floor(Number(r.qty) || 1));
         return {
           ...r,
@@ -63,9 +64,10 @@ export const ProfitCalculatorCard: React.FC<ProfitCalculatorCardProps> = ({
           qty,
           unitCost,
           lineCost: unitCost * qty,
+          sourceLabel: matchedOpt?.sourceLabel || '',
         };
       }),
-    [rows, gameCostMap, gameOptions]
+    [rows, gameOptionMap, gameOptions]
   );
 
   const totalPreviewCost = useMemo(
@@ -197,7 +199,7 @@ export const ProfitCalculatorCard: React.FC<ProfitCalculatorCardProps> = ({
                   >
                     {gameOptions.map((g) => (
                       <option key={g.game} value={g.game}>
-                        {g.game}
+                        {g.game} ({g.unitGel ? `${g.unitGel} GEL · ` : ''}{formatTryExact(g.pureUnitCostTry)})
                       </option>
                     ))}
                   </select>
@@ -220,7 +222,10 @@ export const ProfitCalculatorCard: React.FC<ProfitCalculatorCardProps> = ({
                   />
                 </div>
 
-                <div className="col-span-2 sm:col-span-2 text-right text-[11px] font-bold text-slate-600 tabular-nums truncate">
+                <div
+                  className="col-span-2 sm:col-span-2 text-right text-[11px] font-bold text-slate-600 tabular-nums truncate"
+                  title={row.sourceLabel}
+                >
                   {formatTryExact(row.lineCost)}
                 </div>
 

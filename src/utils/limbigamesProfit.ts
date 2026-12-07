@@ -160,48 +160,7 @@ export function buildLimbigamesGameCosts(
     if (strippedKey && !strippedPool.has(strippedKey)) strippedPool.set(strippedKey, opt);
   };
 
-  // 1) Canlı fatura satırları (birim GEL × sabit 19,3 TL/GEL)
-  const agg = new Map<string, { displayName: string; qty: number; totalGel: number }>();
-
-  for (const line of state.lines) {
-    const qty = Number(line.qty) || 0;
-    const totalGel = Number(line.totalGel) || 0;
-    if (qty <= 0 || totalGel <= 0) continue;
-
-    const key = normalizeGameKey(line.game);
-    const cur = agg.get(key) || {
-      displayName: line.game.trim(),
-      qty: 0,
-      totalGel: 0,
-    };
-    cur.qty += qty;
-    cur.totalGel += totalGel;
-    agg.set(key, cur);
-  }
-
-  for (const v of agg.values()) {
-    const unitGel = v.qty > 0 ? v.totalGel / v.qty : 0;
-    registerCost({
-      game: v.displayName,
-      pureUnitCostTry: unitGel * FIXED_GEL_RATE,
-      unitGel,
-      exchangeRate: FIXED_GEL_RATE,
-      sourceLabel: `${Number(unitGel.toFixed(2))} GEL × 19,3 ₺`,
-    });
-  }
-
-  // 2) Manuel oyun maliyetleri
-  for (const m of state.manualGameCosts) {
-    const unitCost = Number(m.unitCost) || 0;
-    if (unitCost <= 0) continue;
-    registerCost({
-      game: m.game.trim(),
-      pureUnitCostTry: unitCost,
-      sourceLabel: m.note ? `Manuel (${m.note})` : 'Manuel Maliyet',
-    });
-  }
-
-  // 3) Tiflis kataloğu (BG3–BG8 — sabit 19,3 TL/GEL)
+  // 1) Tiflis kataloğu (BG3–BG8 — sabit 19,3 TL/GEL, kesin birim fiyatlar)
   for (const entry of TIFLIS_MASTER_GAME_CATALOG) {
     registerCost({
       game: entry.game,
@@ -209,6 +168,41 @@ export function buildLimbigamesGameCosts(
       unitGel: entry.unitGel,
       exchangeRate: FIXED_GEL_RATE,
       sourceLabel: `${entry.unitGel} GEL × 19,3 ₺`,
+    });
+  }
+
+  // 2) Katalogda olmayan oyunlar için en güncel fatura satırının birim GEL fiyatı × 19,3 TL/GEL
+  const invoiceDateMap = new Map<string, string>();
+  for (const inv of state.invoices) {
+    invoiceDateMap.set(inv.invoiceNo, inv.date || '');
+  }
+  const sortedLines = [...state.lines].sort((a, b) => {
+    const da = invoiceDateMap.get(a.invoiceNo) || '';
+    const db = invoiceDateMap.get(b.invoiceNo) || '';
+    return db.localeCompare(da);
+  });
+
+  for (const line of sortedLines) {
+    if (line.invoiceNo === 'BG1' || line.invoiceNo === 'BG2') continue;
+    const unitGel = Number(line.unitGel) || 0;
+    if (unitGel <= 0) continue;
+    registerCost({
+      game: line.game.trim(),
+      pureUnitCostTry: unitGel * FIXED_GEL_RATE,
+      unitGel,
+      exchangeRate: FIXED_GEL_RATE,
+      sourceLabel: `${Number(unitGel.toFixed(2))} GEL × 19,3 ₺`,
+    });
+  }
+
+  // 3) Manuel oyun maliyetleri (yalnızca katalog ve faturada olmayanlar)
+  for (const m of state.manualGameCosts) {
+    const unitCost = Number(m.unitCost) || 0;
+    if (unitCost <= 0) continue;
+    registerCost({
+      game: m.game.trim(),
+      pureUnitCostTry: unitCost,
+      sourceLabel: m.note ? `Manuel (${m.note})` : 'Manuel Maliyet',
     });
   }
 
