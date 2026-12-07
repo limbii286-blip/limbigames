@@ -92,11 +92,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   logoUrl,
   onLogout,
 }) => {
-  const [salesOpen, setSalesOpen] = useState(true);
-  const [profitOpen, setProfitOpen] = useState(true);
+  const [profitOpen, setProfitOpen] = useState(false);
 
-  const isSalesActive = activeRoute === 'sales-monthly' || activeRoute === 'sales-summary';
-  const isProfitActive = activeRoute === 'profit-analysis' || activeRoute === 'invoices-costs';
+  const isProfitActive =
+    activeRoute === 'profit-analysis' ||
+    activeRoute === 'invoices-costs' ||
+    activeRoute === 'batch-roi';
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -201,53 +202,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           </span>
         </button>
 
-        {/* Satış Analizi (Expandable) */}
-        <div className="pt-0.5">
-          <div className={navItemClass(isSalesActive)}>
-            <button
-              type="button"
-              onClick={() => {
-                setSalesOpen(true);
-                if (!isSalesActive) handleNav('sales-monthly');
-              }}
-              className="flex-1 flex items-center gap-3 text-left min-w-0"
-            >
-              <TrendingUp className="w-4 h-4 shrink-0" />
-              <span className="truncate">Satış Analizi</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSalesOpen((o) => !o)}
-              aria-expanded={salesOpen}
-              aria-label="Satış alt menüsünü aç/kapat"
-              className="p-1.5 -mr-1.5 rounded-lg hover:bg-white/15 transition-colors shrink-0"
-            >
-              {salesOpen ? (
-                <ChevronDown className="w-4 h-4 opacity-85" />
-              ) : (
-                <ChevronRight className="w-4 h-4 opacity-85" />
-              )}
-            </button>
-          </div>
-          {salesOpen && (
-            <div className="mt-1 space-y-0.5">
-              <button
-                onClick={() => handleNav('sales-monthly')}
-                className={subItemClass(activeRoute === 'sales-monthly')}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span className="truncate">Aylık Satışlar (Şub–Ara)</span>
-              </button>
-              <button
-                onClick={() => handleNav('sales-summary')}
-                className={subItemClass(activeRoute === 'sales-summary')}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-                <span className="truncate">Tiflis Sonrası Özet</span>
-              </button>
-            </div>
-          )}
-        </div>
+        <button
+          onClick={() => handleNav('sales-monthly')}
+          className={navItemClass(activeRoute === 'sales-monthly')}
+        >
+          <span className="flex items-center gap-3">
+            <TrendingUp className="w-4 h-4 shrink-0" />
+            <span>Aylık Satışlar</span>
+          </span>
+        </button>
 
         {/* Maliyet & Kâr (Expandable) */}
         <div className="pt-0.5">
@@ -293,22 +256,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 <Receipt className="w-3.5 h-3.5 text-rose-300 shrink-0" />
                 <span className="truncate">Fatura & Oyun Maliyeti</span>
               </button>
+              <button
+                onClick={() => handleNav('batch-roi')}
+                className={subItemClass(activeRoute === 'batch-roi')}
+              >
+                <Rocket className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                <span className="truncate flex-1 text-left">Sefer Yatırımları</span>
+                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                  {invoicesCount}
+                </span>
+              </button>
             </div>
           )}
         </div>
-
-        <button
-          onClick={() => handleNav('batch-roi')}
-          className={navItemClass(activeRoute === 'batch-roi')}
-        >
-          <span className="flex items-center gap-3">
-            <Rocket className="w-4 h-4 shrink-0" />
-            <span>Sefer Yatırımları</span>
-          </span>
-          <span className="px-2 py-0.5 text-[10.5px] font-bold rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
-            {invoicesCount}
-          </span>
-        </button>
 
         <button
           onClick={() => handleNav('channel-pricing')}
@@ -330,6 +290,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           </span>
           <span className="px-2 py-0.5 text-[10.5px] font-bold rounded-full bg-white/10 text-slate-200">
             {listingsCount}
+          </span>
+        </button>
+
+        <button
+          onClick={() => handleNav('sales-summary')}
+          className={navItemClass(activeRoute === 'sales-summary')}
+        >
+          <span className="flex items-center gap-3">
+            <BarChart3 className="w-4 h-4 shrink-0" />
+            <span>Tiflis Sonrası Satışlar</span>
           </span>
         </button>
 

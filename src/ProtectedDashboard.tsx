@@ -18,6 +18,7 @@ import {
 } from './types';
 import { computeInventory } from './utils/calculations';
 import { exportLimbigamesWorkbook } from './utils/excel';
+import { checkAndSendLocalPaymentReminders } from './utils/notifications';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
@@ -142,6 +143,19 @@ export function ProtectedDashboard() {
 
     return () => unsub();
   }, []);
+
+  // Sadece 3, 2, 1 gün kala ve son gün olan ödenmemiş ödemeler için bildirim kontrolü
+  useEffect(() => {
+    if (!snapshot) return;
+    void checkAndSendLocalPaymentReminders(snapshot.finance);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && snapshotRef.current) {
+        void checkAndSendLocalPaymentReminders(snapshotRef.current.finance);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [snapshot]);
 
   // Preload lazy route chunks on idle so tab switches are instantaneous
   useEffect(() => {
@@ -362,6 +376,29 @@ export function ProtectedDashboard() {
     notify('Satış kaydı silindi.');
   };
 
+  const handleToggleSalePaymentStatus = async (monthId: string, recordId: string) => {
+    if (!snapshotRef.current) return;
+    const cur = snapshotRef.current;
+    let nextStatus: 'pending' | 'received' = 'received';
+    const nextMonthly = cur.monthlySales.map((m) => {
+      if (m.id !== monthId) return m;
+      return {
+        ...m,
+        records: m.records.map((r) => {
+          if (r.id !== recordId) return r;
+          nextStatus = r.paymentStatus === 'pending' ? 'received' : 'pending';
+          return { ...r, paymentStatus: nextStatus };
+        }),
+      };
+    });
+    await persistSnapshot({ ...cur, monthlySales: nextMonthly });
+    notify(
+      nextStatus === 'received'
+        ? 'Ödeme geldi olarak işaretlendi ve beklenen oyun parasından düşüldü.'
+        : 'Ödeme bekliyor olarak işaretlendi ve gelecek oyun parasına eklendi.'
+    );
+  };
+
   const handleUpdateProfitAnalysis = async (nextPA: ProfitAnalysisState) => {
     if (!snapshotRef.current) return;
     await persistSnapshot({ ...snapshotRef.current, profitAnalysis: nextPA });
@@ -441,12 +478,15 @@ export function ProtectedDashboard() {
                 onToggleExpensePaid={handleToggleExpensePaid}
                 onToggleIncomeReceived={handleToggleIncomeReceived}
                 onToggleCreditCardPaid={handleToggleCreditCardPaid}
+                onToggleSalePaymentStatus={handleToggleSalePaymentStatus}
               />
             )}
             {activeRoute === 'finance' && (
               <FinanceView
                 finance={snapshot.finance}
+                monthlySales={snapshot.monthlySales}
                 onUpdateFinance={handleUpdateFinance}
+                onNavigate={setActiveRoute}
               />
             )}
             {activeRoute === 'inventory' && (
@@ -476,6 +516,7 @@ export function ProtectedDashboard() {
                 monthlySales={snapshot.monthlySales}
                 onAddSaleRecord={handleAddSaleRecord}
                 onDeleteSaleRecord={handleDeleteSaleRecord}
+                onToggleSalePaymentStatus={handleToggleSalePaymentStatus}
                 inventoryGameNames={inventoryGameNames}
               />
             )}

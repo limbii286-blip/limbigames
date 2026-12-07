@@ -35,6 +35,7 @@ export interface FixedExpenseItem {
   amount: number;
   statusNote: string;
   dueDateLabel: string;
+  dueDate?: string; // YYYY-MM-DD (isteğe bağlı kesin son ödeme tarihi)
   isPaid: boolean;
 }
 
@@ -102,6 +103,7 @@ export interface MonthlySaleRecord {
   netAmount: number | null;
   ratio?: number | null;
   note?: string;
+  paymentStatus?: 'pending' | 'received';
 }
 
 export interface MonthlySalesSheet {
@@ -152,6 +154,9 @@ export interface InvoiceHeader {
   exchangeRate: number; // yellow editable
   extraExpense: number; // yellow editable (default 20000)
   note: string;
+  tripOrder?: number;
+  tripTitle?: string;
+  tripCategory?: 'tamamlandi' | 'aktif';
 }
 
 export interface InvoiceLine {

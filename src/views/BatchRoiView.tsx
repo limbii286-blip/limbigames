@@ -39,9 +39,31 @@ export const BatchRoiView: React.FC<BatchRoiViewProps> = ({
   );
 
   const [mode, setMode] = useState<'full' | 'first15'>('full');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'amorti' | 'kismi' | 'aktif'>('all');
   const [selectedInvoiceNo, setSelectedInvoiceNo] = useState<string>(
     () => batches[batches.length - 1]?.invoiceNo || ''
   );
+
+  const categoryCounts = useMemo(() => {
+    let amorti = 0;
+    let kismi = 0;
+    let aktif = 0;
+    for (const b of batches) {
+      if (b.category === 'amorti') amorti++;
+      else if (b.category === 'kismi') kismi++;
+      else aktif++;
+    }
+    return { all: batches.length, amorti, kismi, aktif };
+  }, [batches]);
+
+  const visibleBatches = useMemo(() => {
+    const filtered =
+      categoryFilter === 'all'
+        ? batches
+        : batches.filter((b) => b.category === categoryFilter);
+    return sortOrder === 'asc' ? filtered : [...filtered].reverse();
+  }, [batches, categoryFilter, sortOrder]);
 
   const selected = useMemo(
     () => batches.find((b) => b.invoiceNo === selectedInvoiceNo) || batches[batches.length - 1],
@@ -110,46 +132,102 @@ export const BatchRoiView: React.FC<BatchRoiViewProps> = ({
         />
       </div>
 
-      {/* Mode Switcher Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-            Satın Alma Seferleri: Yatırım Durumu ({batches.length} Sefer)
-          </h2>
-          <p className="text-xs text-slate-500">
-            Her fatura seferinin mal bedeli + yol/ek masrafı ve sonrasındaki satış geri dönüşü.
-            Detay grafik için karta tıklayın.
-          </p>
+      {/* Mode Switcher, Sort & Category Filter Bar */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+              Satın Alma Seferleri: Yatırım Durumu ({batches.length} Sefer)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Her fatura seferinin mal bedeli + yol/ek masrafı ve sonrasındaki satış geri dönüşü.
+              Detay grafik için karta tıklayın.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setSortOrder('asc')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  sortOrder === 'asc'
+                    ? 'bg-white text-[#0B1D3A] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                1 → {batches.length} (Kronolojik)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortOrder('desc')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  sortOrder === 'desc'
+                    ? 'bg-white text-[#0B1D3A] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {batches.length} → 1 (Yeniden Eskiye)
+              </button>
+            </div>
+            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setMode('full')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  mode === 'full'
+                    ? 'bg-white text-[#0B1D3A] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Sefer Dönemi Toplamı
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('first15')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  mode === 'first15'
+                    ? 'bg-white text-[#0B1D3A] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                İlk 15 Gün Hızı
+              </button>
+            </div>
+          </div>
         </div>
-        <div className="inline-flex rounded-xl bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setMode('full')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-              mode === 'full'
-                ? 'bg-white text-[#0B1D3A] shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Sefer Dönemi Toplamı
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('first15')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-              mode === 'first15'
-                ? 'bg-white text-[#0B1D3A] shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            İlk 15 Gün Hızı
-          </button>
+
+        {/* Category Filter Pills */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+            Kategori:
+          </span>
+          {(
+            [
+              { id: 'all', label: `Tümü (${categoryCounts.all})` },
+              { id: 'amorti', label: `Amorti Edilen (${categoryCounts.amorti})` },
+              { id: 'kismi', label: `Kısmi Geri Dönüş (${categoryCounts.kismi})` },
+              { id: 'aktif', label: `Aktif Sefer (${categoryCounts.aktif})` },
+            ] as const
+          ).map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setCategoryFilter(cat.id)}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-colors border ${
+                categoryFilter === cat.id
+                  ? 'bg-[#0B1D3A] text-white border-[#0B1D3A]'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* Iconic Navy ROI Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {batches.map((b) => {
+        {visibleBatches.map((b) => {
           const isSelected = selected?.invoiceNo === b.invoiceNo;
           const badgeLabel = mode === 'full' ? b.periodLabel : b.firstWindowLabel;
           const rev = mode === 'full' ? b.salesRevenue : b.firstWindowRevenue;
@@ -169,9 +247,14 @@ export const BatchRoiView: React.FC<BatchRoiViewProps> = ({
             >
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-block px-2.5 py-1 rounded-md bg-amber-400 text-slate-950 text-[10.5px] font-bold uppercase tracking-wider">
-                    {badgeLabel}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-block px-2.5 py-1 rounded-md bg-white/15 border border-white/25 text-white text-[10.5px] font-extrabold uppercase tracking-wider">
+                      {b.tripOrdinalTr} · {b.tripNameTr}
+                    </span>
+                    <span className="inline-block px-2.5 py-1 rounded-md bg-amber-400 text-slate-950 text-[10.5px] font-bold uppercase tracking-wider">
+                      {badgeLabel}
+                    </span>
+                  </div>
                   {b.paybackDays !== null ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10.5px] font-bold">
                       <CheckCircle2 className="w-3 h-3" />
@@ -192,6 +275,11 @@ export const BatchRoiView: React.FC<BatchRoiViewProps> = ({
                   {b.invoiceNo} · {b.totalQty} adet ({b.gameCount} çeşit oyun) ·{' '}
                   {formatNumber(b.totalGel)} ₾ (Kur: {b.exchangeRate.toFixed(2)})
                 </p>
+                {b.tripNote && (
+                  <p className="mt-1.5 text-[11px] text-slate-300/90 line-clamp-2 leading-relaxed">
+                    {b.tripNote}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-3">
@@ -358,14 +446,19 @@ export const BatchRoiView: React.FC<BatchRoiViewProps> = ({
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-            <div className="px-4 py-3.5 border-b border-slate-200">
+            <div className="px-4 py-3.5 border-b border-slate-200 space-y-1.5">
               <h3 className="text-sm font-extrabold text-slate-900">
-                Seferde Alınan Oyunlar ({selected.totalQty} Adet)
+                {selected.tripOrdinalTr} — Alınan Oyunlar ({selected.totalQty} Adet)
               </h3>
               <p className="text-[11px] text-slate-500">
                 Mal bedeli: {formatTryExact(selected.goodsCostTry)} + Ek masraf:{' '}
                 {formatTryExact(selected.extraExpense)}
               </p>
+              {selected.tripNote && (
+                <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 leading-relaxed">
+                  {selected.tripNote}
+                </p>
+              )}
             </div>
             <div className="overflow-y-auto max-h-[290px]">
               <table className="w-full text-xs text-left">

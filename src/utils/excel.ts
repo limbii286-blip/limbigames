@@ -60,16 +60,16 @@ export async function exportLimbigamesWorkbook(snapshot: PortalSnapshot): Promis
   const XLSX = (mod.default || mod) as typeof XLSXType;
   const wb = XLSX.utils.book_new();
 
-  const fin = computeFinance(snapshot.finance);
+  const fin = computeFinance(snapshot.finance, snapshot.monthlySales);
   const inv = computeInventory(snapshot.inventory);
   const invCosts = computeInvoicesAndCosts(snapshot.invoicesAndCosts);
 
   // 1. Finans Takibi
   const finRows: (string | number)[][] = [
     ['Anlık Nakit', snapshot.finance.cashOnHand, ''],
-    ['Gelecek Para — Dolap', snapshot.finance.pendingByChannel.dolap, ''],
-    ['Gelecek Para — Gardrops', snapshot.finance.pendingByChannel.gardrops, ''],
-    ['Gelecek Para — Sahibinden', snapshot.finance.pendingByChannel.sahibinden, ''],
+    ['Gelecek Para — Dolap', fin.pendingByChannel.dolap, 'Aralık satışlarından otomatik'],
+    ['Gelecek Para — Gardrops', fin.pendingByChannel.gardrops, 'Aralık satışlarından otomatik'],
+    ['Gelecek Para — Sahibinden', fin.pendingByChannel.sahibinden, 'Aralık satışlarından otomatik'],
     ['Toplam Gelecek Para', fin.pendingTotal, ''],
     ['Tamamlanacak Nakit', fin.completableCash, ''],
     ['Yatırım', snapshot.finance.investments.amount, snapshot.finance.investments.note],

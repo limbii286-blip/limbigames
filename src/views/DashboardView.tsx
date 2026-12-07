@@ -31,6 +31,7 @@ import { formatPct, formatTry, formatTryExact } from '../utils/format';
 import { KpiCard } from '../components/common/KpiCard';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ChartTooltip } from '../components/common/ChartTooltip';
+import { ProfitCalculatorCard } from '../components/dashboard/ProfitCalculatorCard';
 
 interface DashboardViewProps {
   snapshot: PortalSnapshot;
@@ -39,6 +40,7 @@ interface DashboardViewProps {
   onToggleExpensePaid: (id: string) => void;
   onToggleIncomeReceived: (id: string) => void;
   onToggleCreditCardPaid: (id: string) => void;
+  onToggleSalePaymentStatus: (monthId: string, recordId: string) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -48,11 +50,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onToggleExpensePaid,
   onToggleIncomeReceived,
   onToggleCreditCardPaid,
+  onToggleSalePaymentStatus,
 }) => {
   const [chartTab, setChartTab] = useState<'channels' | 'profit'>('channels');
   const [activePieIndex, setActivePieIndex] = useState<number | null>(null);
 
-  const fin = useMemo(() => computeFinance(snapshot.finance), [snapshot.finance]);
+  const fin = useMemo(
+    () => computeFinance(snapshot.finance, snapshot.monthlySales),
+    [snapshot.finance, snapshot.monthlySales]
+  );
   const inv = useMemo(() => computeInventory(snapshot.inventory), [snapshot.inventory]);
 
   const decSheet = useMemo(
@@ -193,6 +199,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="text-base sm:text-lg font-extrabold tabular-nums text-amber-300">
                   {formatTry(fin.pendingTotal)}
                 </div>
+                {fin.pendingByChannel.pendingCount > 0 && (
+                  <div className="text-[10px] text-amber-200/80">
+                    {fin.pendingByChannel.pendingCount} satış bekliyor
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-[11px] text-slate-300">Yatırım</div>
@@ -257,19 +268,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div>
                 <div className="text-[11px] text-slate-300">Sakarya</div>
                 <div className="text-base sm:text-lg font-extrabold tabular-nums">
-                  {inv.sakaryaQty} ({formatTry(inv.sakaryaValue)})
+                  {inv.sakaryaQty} Adet
                 </div>
               </div>
               <div>
                 <div className="text-[11px] text-slate-300">İzmir</div>
                 <div className="text-base sm:text-lg font-extrabold tabular-nums">
-                  {inv.izmirQty} ({formatTry(inv.izmirValue)})
+                  {inv.izmirQty} Adet
                 </div>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Row 1.5: Limbigames Kâr Hesaplayıcı */}
+      <ProfitCalculatorCard
+        inventory={snapshot.inventory}
+        invoicesAndCosts={snapshot.invoicesAndCosts}
+      />
 
       {/* Row 2: 6 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5 sm:gap-4">
@@ -317,7 +334,225 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         />
       </div>
 
-      {/* Row 3: Charts */}
+      {/* Row 3: Payment Calendar & Recent Aralık Sales */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Upcoming Payments & Income */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                Aralık Ödeme &amp; Gelir Takvimi
+              </h3>
+              <p className="text-xs text-slate-500">Durumu değiştirmek için satıra tıklayın</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('finance')}
+              className="text-xs font-bold text-[#A81B33] hover:underline"
+            >
+              Tümünü Yönet →
+            </button>
+          </div>
+          <div className="space-y-2">
+            {snapshot.finance.otherIncome.map((inc) => (
+              <div
+                key={inc.id}
+                onClick={() => onToggleIncomeReceived(inc.id)}
+                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {inc.isReceived ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-sky-600 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{inc.title}</div>
+                    <div className="text-[11px] text-slate-500">{inc.dueNote}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
+                    +{formatTry(inc.amount)}
+                  </span>
+                  <StatusBadge
+                    label={inc.isReceived ? 'Yattı' : 'Bekleniyor'}
+                    tone={inc.isReceived ? 'emerald' : 'sky'}
+                  />
+                </div>
+              </div>
+            ))}
+
+            {snapshot.finance.fixedExpenses.map((exp) => (
+              <div
+                key={exp.id}
+                onClick={() => onToggleExpensePaid(exp.id)}
+                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {exp.isPaid ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{exp.title}</div>
+                    <div className="text-[11px] text-slate-500">{exp.statusNote}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-xs font-extrabold text-slate-900 tabular-nums">
+                    -{formatTry(exp.amount)}
+                  </span>
+                  <StatusBadge
+                    label={exp.isPaid ? 'Ödendi' : 'Ödenmedi'}
+                    tone={exp.isPaid ? 'emerald' : 'amber'}
+                  />
+                </div>
+              </div>
+            ))}
+
+            {snapshot.finance.creditCards.map((cc) => (
+              <div
+                key={cc.id}
+                onClick={() => onToggleCreditCardPaid(cc.id)}
+                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {cc.isPaid ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <CreditCard className="w-4 h-4 text-[#A81B33] shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{cc.bank}</div>
+                    <div className="text-[11px] text-slate-500">
+                      Kesim: {cc.cutoffDate} · Son Ödeme: {cc.dueDate}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-xs font-extrabold text-slate-900 tabular-nums">
+                    {formatTry(cc.remainingAmount)}
+                  </span>
+                  <StatusBadge
+                    label={cc.isPaid ? 'Ödendi' : 'Açık'}
+                    tone={cc.isPaid ? 'emerald' : 'crimson'}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Recent Sales & Info Note */}
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Aralık 2026 Satış Kayıtları
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Toplam {decComputed?.totalRecords || 0} işlem ·{' '}
+                  {formatTry(decComputed?.totalNetAmount || 0)} net
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('sales-monthly')}
+                className="text-xs font-bold text-[#0B1D3A] hover:underline"
+              >
+                Tüm Aylar →
+              </button>
+            </div>
+            <div className="space-y-2">
+              {(decSheet?.records || []).map((rec) => {
+                const isPending = rec.paymentStatus === 'pending';
+                return (
+                  <div
+                    key={rec.id}
+                    className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/70"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <StatusBadge
+                          label={rec.channel}
+                          tone={
+                            rec.channel === 'Dolap'
+                              ? 'crimson'
+                              : rec.channel === 'Gardrops'
+                              ? 'amber'
+                              : 'navy'
+                          }
+                        />
+                        <span className="text-xs font-bold text-slate-900 truncate">
+                          {rec.item}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1">
+                        {rec.day}.12.2026
+                        {rec.listPrice ? ` · Liste: ${formatTry(rec.listPrice)}` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          decSheet && onToggleSalePaymentStatus(decSheet.id, rec.id)
+                        }
+                        title={
+                          isPending
+                            ? 'Ödeme geldiyse tıklayın'
+                            : 'Bekliyor olarak işaretlemek için tıklayın'
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                          isPending
+                            ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                        }`}
+                      >
+                        {isPending ? (
+                          <>
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span className="tabular-nums">
+                              {formatTryExact(rec.netAmount)} bekliyor
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            <span>Geldi</span>
+                          </>
+                        )}
+                      </button>
+                      <div className="text-right min-w-[64px]">
+                        <div className="text-xs font-extrabold text-emerald-700 tabular-nums">
+                          +{formatTry(rec.netAmount)}
+                        </div>
+                        {rec.ratio ? (
+                          <div className="text-[11px] text-slate-500 tabular-nums">
+                            {formatPct(rec.ratio)}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {snapshot.profile.notes && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
+              <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-900 leading-relaxed">{snapshot.profile.notes}</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Row 4: Charts */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         {/* Monthly Chart */}
         <div className="xl:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
@@ -589,177 +824,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               );
             })}
           </div>
-        </div>
-      </div>
-
-      {/* Row 4: Payment Calendar & Recent Aralık Sales */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Upcoming Payments & Income */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                Aralık Ödeme &amp; Gelir Takvimi
-              </h3>
-              <p className="text-xs text-slate-500">Durumu değiştirmek için satıra tıklayın</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('finance')}
-              className="text-xs font-bold text-[#A81B33] hover:underline"
-            >
-              Tümünü Yönet →
-            </button>
-          </div>
-          <div className="space-y-2">
-            {snapshot.finance.otherIncome.map((inc) => (
-              <div
-                key={inc.id}
-                onClick={() => onToggleIncomeReceived(inc.id)}
-                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {inc.isReceived ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <Clock className="w-4 h-4 text-sky-600 shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 truncate">{inc.title}</div>
-                    <div className="text-[11px] text-slate-500">{inc.dueNote}</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
-                    +{formatTry(inc.amount)}
-                  </span>
-                  <StatusBadge
-                    label={inc.isReceived ? 'Yattı' : 'Bekleniyor'}
-                    tone={inc.isReceived ? 'emerald' : 'sky'}
-                  />
-                </div>
-              </div>
-            ))}
-
-            {snapshot.finance.fixedExpenses.map((exp) => (
-              <div
-                key={exp.id}
-                onClick={() => onToggleExpensePaid(exp.id)}
-                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {exp.isPaid ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <Clock className="w-4 h-4 text-amber-500 shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 truncate">{exp.title}</div>
-                    <div className="text-[11px] text-slate-500">{exp.statusNote}</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <span className="text-xs font-extrabold text-slate-900 tabular-nums">
-                    -{formatTry(exp.amount)}
-                  </span>
-                  <StatusBadge
-                    label={exp.isPaid ? 'Ödendi' : 'Ödenmedi'}
-                    tone={exp.isPaid ? 'emerald' : 'amber'}
-                  />
-                </div>
-              </div>
-            ))}
-
-            {snapshot.finance.creditCards.map((cc) => (
-              <div
-                key={cc.id}
-                onClick={() => onToggleCreditCardPaid(cc.id)}
-                className="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 hover:bg-slate-50 cursor-pointer transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {cc.isPaid ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <CreditCard className="w-4 h-4 text-[#A81B33] shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 truncate">{cc.bank}</div>
-                    <div className="text-[11px] text-slate-500">
-                      Kesim: {cc.cutoffDate} · Son Ödeme: {cc.dueDate}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <span className="text-xs font-extrabold text-slate-900 tabular-nums">
-                    {formatTry(cc.remainingAmount)}
-                  </span>
-                  <StatusBadge
-                    label={cc.isPaid ? 'Ödendi' : 'Açık'}
-                    tone={cc.isPaid ? 'emerald' : 'crimson'}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Recent Sales & Info Note */}
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                  Aralık 2026 Satış Kayıtları
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Toplam {decComputed?.totalRecords || 0} işlem ·{' '}
-                  {formatTry(decComputed?.totalNetAmount || 0)} net
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('sales-monthly')}
-                className="text-xs font-bold text-[#0B1D3A] hover:underline"
-              >
-                Tüm Aylar →
-              </button>
-            </div>
-            <div className="space-y-2">
-              {(decSheet?.records || []).map((rec) => (
-                <div
-                  key={rec.id}
-                  className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge label={rec.channel} tone="navy" />
-                      <span className="text-xs font-bold text-slate-900">{rec.item}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-1">
-                      {rec.day}.12.2026 · Liste: {formatTry(rec.listPrice)}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-xs font-extrabold text-emerald-700 tabular-nums">
-                      +{formatTry(rec.netAmount)}
-                    </div>
-                    {rec.ratio ? (
-                      <div className="text-[11px] text-slate-500 tabular-nums">
-                        {formatPct(rec.ratio)}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {snapshot.profile.notes && (
-            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
-              <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-              <p className="text-xs text-amber-900 leading-relaxed">{snapshot.profile.notes}</p>
-            </div>
-          )}
         </div>
       </div>
     </div>

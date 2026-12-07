@@ -8,7 +8,47 @@ import {
   SalesChannel,
 } from '../types';
 
+export interface PendingSalesByChannel {
+  dolap: number;
+  gardrops: number;
+  sahibinden: number;
+  total: number;
+  pendingCount: number;
+}
+
+export function computePendingSalesFromMonthly(
+  monthlySales: MonthlySalesSheet[],
+  monthId = '2026-12'
+): PendingSalesByChannel {
+  const sheet = monthlySales.find((m) => m.id === monthId);
+  let dolap = 0;
+  let gardrops = 0;
+  let sahibinden = 0;
+  let pendingCount = 0;
+
+  if (sheet) {
+    for (const r of sheet.records) {
+      if (r.paymentStatus === 'pending' && r.netAmount !== null && r.netAmount !== undefined) {
+        const amt = Number(r.netAmount) || 0;
+        if (r.channel === 'Dolap') dolap += amt;
+        else if (r.channel === 'Gardrops') gardrops += amt;
+        else if (r.channel === 'Sahibinden') sahibinden += amt;
+        pendingCount += 1;
+      }
+    }
+  }
+
+  return {
+    dolap,
+    gardrops,
+    sahibinden,
+    total: dolap + gardrops + sahibinden,
+    pendingCount,
+  };
+}
+
 export interface FinanceComputed {
+  pendingByChannel: PendingSalesByChannel;
   pendingTotal: number;
   completableCash: number;
   totalCreditCardDebt: number;
@@ -20,11 +60,23 @@ export interface FinanceComputed {
   totalPortfolioAndCash: number;
 }
 
-export function computeFinance(f: FinanceState): FinanceComputed {
-  const pendingTotal =
-    (Number(f.pendingByChannel.dolap) || 0) +
-    (Number(f.pendingByChannel.gardrops) || 0) +
-    (Number(f.pendingByChannel.sahibinden) || 0);
+export function computeFinance(
+  f: FinanceState,
+  monthlySales?: MonthlySalesSheet[]
+): FinanceComputed {
+  const pendingByChannel: PendingSalesByChannel = monthlySales
+    ? computePendingSalesFromMonthly(monthlySales, '2026-12')
+    : {
+        dolap: Number(f.pendingByChannel.dolap) || 0,
+        gardrops: Number(f.pendingByChannel.gardrops) || 0,
+        sahibinden: Number(f.pendingByChannel.sahibinden) || 0,
+        total:
+          (Number(f.pendingByChannel.dolap) || 0) +
+          (Number(f.pendingByChannel.gardrops) || 0) +
+          (Number(f.pendingByChannel.sahibinden) || 0),
+        pendingCount: 0,
+      };
+  const pendingTotal = pendingByChannel.total;
   const cashOnHand = Number(f.cashOnHand) || 0;
   const completableCash = cashOnHand + pendingTotal;
 
@@ -54,6 +106,7 @@ export function computeFinance(f: FinanceState): FinanceComputed {
   const totalPortfolioAndCash = completableCash + investments;
 
   return {
+    pendingByChannel,
     pendingTotal,
     completableCash,
     totalCreditCardDebt,
@@ -165,10 +218,29 @@ export function computeMonthlySheet(sheet: MonthlySalesSheet): MonthlySheetCompu
   };
 }
 
+export function getTripOrdinalTr(n: number): string {
+  const names: Record<number, string> = {
+    1: 'Birinci Sefer',
+    2: 'İkinci Sefer',
+    3: 'Üçüncü Sefer',
+    4: 'Dördüncü Sefer',
+    5: 'Beşinci Sefer',
+    6: 'Altıncı Sefer',
+    7: 'Yedinci Sefer',
+    8: 'Sekizinci Sefer',
+    9: 'Dokuzuncu Sefer',
+    10: 'Onuncu Sefer',
+  };
+  return names[n] || `${n}. Sefer`;
+}
+
 export interface ComputedInvoiceHeader extends InvoiceHeader {
   goodsCostTry: number;
   totalCostTry: number;
   totalQty: number;
+  tripNumber: number;
+  tripOrdinalTr: string;
+  tripNameTr: string;
 }
 
 export interface ComputedInvoiceLine extends InvoiceLine {
@@ -214,17 +286,28 @@ export function computeInvoicesAndCosts(state: InvoicesAndCostsState): {
     );
   }
 
-  const invoiceHeaders: ComputedInvoiceHeader[] = state.invoices.map((inv) => {
+  const sortedRaw = [...state.invoices].sort((a, b) => {
+    const ao = a.tripOrder ?? Number.MAX_SAFE_INTEGER;
+    const bo = b.tripOrder ?? Number.MAX_SAFE_INTEGER;
+    if (ao !== bo) return ao - bo;
+    return a.date.localeCompare(b.date);
+  });
+
+  const invoiceHeaders: ComputedInvoiceHeader[] = sortedRaw.map((inv, idx) => {
     const rate = Number(inv.exchangeRate) || 0;
     const extra = Number(inv.extraExpense) || 0;
     const totalGel = Number(inv.totalGel) || gelSumByInv.get(inv.invoiceNo) || 0;
     const goodsCostTry = totalGel * rate;
+    const tripNumber = inv.tripOrder ?? idx + 1;
     return {
       ...inv,
       totalGel,
       goodsCostTry,
       totalCostTry: goodsCostTry + extra,
       totalQty: qtyByInv.get(inv.invoiceNo) || 0,
+      tripNumber,
+      tripOrdinalTr: `${tripNumber}. Sefer`,
+      tripNameTr: getTripOrdinalTr(tripNumber),
     };
   });
 
@@ -304,6 +387,11 @@ export interface BatchSaleEntry {
 
 export interface BatchRoiComputed {
   invoiceNo: string;
+  tripNumber: number;
+  tripOrdinalTr: string;
+  tripNameTr: string;
+  tripNote: string;
+  category: 'amorti' | 'kismi' | 'aktif';
   partyTitle: string;
   date: string;
   nextDate: string | null;
@@ -453,7 +541,12 @@ export function computeBatchRoi(
       day: 'numeric',
       month: 'long',
     });
-    const partyTitle = `${partyDateLabel} Partisi`;
+    const partyTitle = `${inv.tripOrdinalTr} · ${partyDateLabel}`;
+    const category: BatchRoiComputed['category'] = isOpen
+      ? 'aktif'
+      : ratio >= 1
+      ? 'amorti'
+      : 'kismi';
 
     const lineAgg = new Map<string, { qty: number; totalGel: number; totalCostTry: number }>();
     for (const l of invoiceLines.filter((x) => x.invoiceNo === inv.invoiceNo)) {
@@ -480,6 +573,11 @@ export function computeBatchRoi(
 
     return {
       invoiceNo: inv.invoiceNo,
+      tripNumber: inv.tripNumber,
+      tripOrdinalTr: inv.tripOrdinalTr,
+      tripNameTr: inv.tripNameTr,
+      tripNote: inv.note || '',
+      category,
       partyTitle,
       date: inv.date,
       nextDate,

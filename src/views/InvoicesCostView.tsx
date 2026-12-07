@@ -87,6 +87,7 @@ export const InvoicesCostView: React.FC<InvoicesCostViewProps> = ({
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 text-slate-600 font-bold uppercase text-[11px] border-b border-slate-200">
               <tr>
+                <th className="px-4 py-3">Sefer</th>
                 <th className="px-4 py-3">Fatura No</th>
                 <th className="px-4 py-3">Tarih</th>
                 <th className="px-4 py-3 text-right">Tutar (GEL)</th>
@@ -100,7 +101,22 @@ export const InvoicesCostView: React.FC<InvoicesCostViewProps> = ({
             <tbody className="divide-y divide-slate-100">
               {computed.invoiceHeaders.map((inv) => (
                 <tr key={inv.invoiceNo} className="hover:bg-slate-50">
-                  <td className="px-4 py-2.5 font-extrabold text-[#0B1D3A]">{inv.invoiceNo}</td>
+                  <td className="px-4 py-2.5">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#0B1D3A]/10 text-[#0B1D3A] font-extrabold text-[11px] whitespace-nowrap">
+                      {inv.tripOrdinalTr}
+                    </span>
+                    <div className="text-[10.5px] text-slate-500 mt-0.5 whitespace-nowrap">
+                      {inv.tripNameTr}
+                    </div>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="font-extrabold text-[#0B1D3A]">{inv.invoiceNo}</div>
+                    {inv.note && (
+                      <div className="text-[10.5px] text-slate-500 max-w-[260px] truncate" title={inv.note}>
+                        {inv.note}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5 font-mono text-slate-700">{inv.date}</td>
                   <td className="px-4 py-2.5 text-right font-bold tabular-nums">
                     {formatNumber(inv.totalGel)} ₾
@@ -136,7 +152,7 @@ export const InvoicesCostView: React.FC<InvoicesCostViewProps> = ({
                 </tr>
               ))}
               <tr className="bg-[#0B1D3A]/5 font-extrabold text-slate-900">
-                <td className="px-4 py-3" colSpan={2}>
+                <td className="px-4 py-3" colSpan={3}>
                   TOPLAM
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">
@@ -191,9 +207,9 @@ export const InvoicesCostView: React.FC<InvoicesCostViewProps> = ({
                 className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 bg-white"
               >
                 <option value="all">Tüm Faturalar</option>
-                {invoicesAndCosts.invoices.map((i) => (
+                {computed.invoiceHeaders.map((i) => (
                   <option key={i.invoiceNo} value={i.invoiceNo}>
-                    {i.invoiceNo} ({i.date})
+                    {i.tripOrdinalTr} — {i.invoiceNo} ({i.date})
                   </option>
                 ))}
               </select>

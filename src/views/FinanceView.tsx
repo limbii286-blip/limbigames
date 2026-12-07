@@ -9,8 +9,16 @@ import {
   CheckCircle2,
   Clock,
   Info,
+  ArrowRight,
 } from 'lucide-react';
-import { CreditCardDebt, FinanceState, FixedExpenseItem, OtherIncomeItem } from '../types';
+import {
+  CreditCardDebt,
+  FinanceState,
+  FixedExpenseItem,
+  MonthlySalesSheet,
+  NavRoute,
+  OtherIncomeItem,
+} from '../types';
 import { computeFinance } from '../utils/calculations';
 import { formatTry, formatTryExact } from '../utils/format';
 import { Modal } from '../components/common/Modal';
@@ -18,11 +26,21 @@ import { StatusBadge } from '../components/common/StatusBadge';
 
 interface FinanceViewProps {
   finance: FinanceState;
+  monthlySales: MonthlySalesSheet[];
   onUpdateFinance: (next: FinanceState) => Promise<void>;
+  onNavigate: (route: NavRoute) => void;
 }
 
-export const FinanceView: React.FC<FinanceViewProps> = ({ finance, onUpdateFinance }) => {
-  const computed = useMemo(() => computeFinance(finance), [finance]);
+export const FinanceView: React.FC<FinanceViewProps> = ({
+  finance,
+  monthlySales,
+  onUpdateFinance,
+  onNavigate,
+}) => {
+  const computed = useMemo(
+    () => computeFinance(finance, monthlySales),
+    [finance, monthlySales]
+  );
 
   const [newCardOpen, setNewCardOpen] = useState(false);
   const [ccBank, setCcBank] = useState('');
@@ -33,17 +51,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ finance, onUpdateFinan
   const [newExpOpen, setNewExpOpen] = useState(false);
   const [expTitle, setExpTitle] = useState('');
   const [expAmount, setExpAmount] = useState('');
+  const [expDueDate, setExpDueDate] = useState('');
   const [expNote, setExpNote] = useState('');
 
   const updateCash = (val: number) => {
     onUpdateFinance({ ...finance, cashOnHand: Math.max(0, val) });
-  };
-
-  const updatePending = (ch: 'dolap' | 'gardrops' | 'sahibinden', val: number) => {
-    onUpdateFinance({
-      ...finance,
-      pendingByChannel: { ...finance.pendingByChannel, [ch]: Math.max(0, val) },
-    });
   };
 
   const updateInvestment = (val: number) => {
@@ -101,12 +113,16 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ finance, onUpdateFinan
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!expTitle.trim()) return;
+    const dueLabel = expDueDate
+      ? `${expDueDate.slice(8, 10)}.${expDueDate.slice(5, 7)}`
+      : '';
     const created: FixedExpenseItem = {
       id: `exp-${Date.now()}`,
       title: expTitle.trim(),
       amount: Number(expAmount) || 0,
-      statusNote: expNote.trim() || 'Bekliyor',
-      dueDateLabel: '',
+      statusNote: expNote.trim() || (dueLabel ? `Sonraki ödeme: ${dueLabel}` : 'Bekliyor'),
+      dueDateLabel: dueLabel,
+      dueDate: expDueDate || undefined,
       isPaid: false,
     };
     await onUpdateFinance({
@@ -115,6 +131,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ finance, onUpdateFinan
     });
     setExpTitle('');
     setExpAmount('');
+    setExpDueDate('');
     setExpNote('');
     setNewExpOpen(false);
   };
@@ -189,16 +206,28 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ finance, onUpdateFinan
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Anlık Nakit ve Gelecek Oyun Paraları */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#0B1D3A]/10 text-[#0B1D3A] flex items-center justify-center">
-              <Wallet className="w-4 h-4" />
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#0B1D3A]/10 text-[#0B1D3A] flex items-center justify-center">
+                <Wallet className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Anlık Nakit ve Gelecek Oyun Paraları
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Gelecek tutarlar Aralık satışlarından otomatik hesaplanır
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
-                Anlık Nakit ve Gelecek Oyun Paraları
-              </h3>
-              <p className="text-xs text-slate-500">Nakit bakiye ve platform hakedişleri</p>
-            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('sales-monthly')}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-[#0B1D3A] transition-colors"
+            >
+              <span>Aralık Satışları</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
           </div>
 
           <div className="space-y-2.5 text-xs">
@@ -214,38 +243,36 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ finance, onUpdateFinan
 
             <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
               <span className="font-semibold text-slate-700">Gelecek Para — Dolap</span>
-              <input
-                type="number"
-                value={finance.pendingByChannel.dolap}
-                onChange={(e) => updatePending('dolap', Number(e.target.value))}
-                className="manual-cell w-36 px-3 py-1.5 rounded-lg border text-right font-bold tabular-nums text-slate-900 focus:outline-none"
-              />
+              <span className="font-bold tabular-nums text-slate-900 px-3 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                {formatTryExact(computed.pendingByChannel.dolap)}
+              </span>
             </div>
 
             <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
               <span className="font-semibold text-slate-700">Gelecek Para — Gardrops</span>
-              <input
-                type="number"
-                value={finance.pendingByChannel.gardrops}
-                onChange={(e) => updatePending('gardrops', Number(e.target.value))}
-                className="manual-cell w-36 px-3 py-1.5 rounded-lg border text-right font-bold tabular-nums text-slate-900 focus:outline-none"
-              />
+              <span className="font-bold tabular-nums text-slate-900 px-3 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                {formatTryExact(computed.pendingByChannel.gardrops)}
+              </span>
             </div>
 
             <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
               <span className="font-semibold text-slate-700">Gelecek Para — Sahibinden</span>
-              <input
-                type="number"
-                value={finance.pendingByChannel.sahibinden}
-                onChange={(e) => updatePending('sahibinden', Number(e.target.value))}
-                className="manual-cell w-36 px-3 py-1.5 rounded-lg border text-right font-bold tabular-nums text-slate-900 focus:outline-none"
-              />
+              <span className="font-bold tabular-nums text-slate-900 px-3 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                {formatTryExact(computed.pendingByChannel.sahibinden)}
+              </span>
             </div>
 
-            <div className="flex items-center justify-between py-2 bg-slate-50 px-3 rounded-lg">
-              <span className="font-bold text-slate-700">Toplam Gelecek Para</span>
+            <div className="flex items-center justify-between py-2 bg-amber-50 border border-amber-200/70 px-3 rounded-lg">
+              <div>
+                <span className="font-bold text-slate-800">Toplam Gelecek Para</span>
+                {computed.pendingByChannel.pendingCount > 0 && (
+                  <span className="ml-2 text-[11px] font-semibold text-amber-800">
+                    ({computed.pendingByChannel.pendingCount} satış bekliyor)
+                  </span>
+                )}
+              </div>
               <span className="font-extrabold text-amber-700 tabular-nums">
-                {formatTry(computed.pendingTotal)}
+                {formatTryExact(computed.pendingTotal)}
               </span>
             </div>
 
@@ -576,6 +603,15 @@ export const FinanceView: React.FC<FinanceViewProps> = ({ finance, onUpdateFinan
               onChange={(e) => setExpAmount(e.target.value)}
               placeholder="0"
               className="w-full px-3 py-2 rounded-xl border border-slate-300"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Son Ödeme Tarihi</label>
+            <input
+              type="date"
+              value={expDueDate}
+              onChange={(e) => setExpDueDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono"
             />
           </div>
           <div>

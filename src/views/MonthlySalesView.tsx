@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, Info, Calendar, TrendingUp } from 'lucide-react';
+import { Plus, Trash2, Info, Calendar, TrendingUp, Clock, CheckCircle2 } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -10,7 +10,7 @@ import {
   Tooltip,
 } from 'recharts';
 import { MonthlySaleRecord, MonthlySalesSheet, SalesChannel } from '../types';
-import { computeMonthlySheet } from '../utils/calculations';
+import { computeMonthlySheet, computePendingSalesFromMonthly } from '../utils/calculations';
 import { formatPct, formatTry, formatTryExact } from '../utils/format';
 import { Modal } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -24,6 +24,7 @@ interface MonthlySalesViewProps {
     deductFromInventory?: string
   ) => Promise<void>;
   onDeleteSaleRecord: (monthId: string, recordId: string) => Promise<void>;
+  onToggleSalePaymentStatus: (monthId: string, recordId: string) => void;
   inventoryGameNames: string[];
 }
 
@@ -31,6 +32,7 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
   monthlySales,
   onAddSaleRecord,
   onDeleteSaleRecord,
+  onToggleSalePaymentStatus,
   inventoryGameNames,
 }) => {
   // Default to December 2026 or latest
@@ -51,6 +53,7 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
   const [formListPrice, setFormListPrice] = useState('');
   const [formNetAmount, setFormNetAmount] = useState('');
   const [formNote, setFormNote] = useState('');
+  const [formPaymentStatus, setFormPaymentStatus] = useState<'pending' | 'received'>('pending');
   const [deductGame, setDeductGame] = useState('');
 
   const activeSheet = useMemo(
@@ -58,9 +61,16 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
     [orderedSheets, selectedId]
   );
 
+  const isDecemberSheet = activeSheet?.id === '2026-12';
+
   const computed = useMemo(
     () => (activeSheet ? computeMonthlySheet(activeSheet) : null),
     [activeSheet]
+  );
+
+  const pendingStats = useMemo(
+    () => (activeSheet ? computePendingSalesFromMonthly(monthlySales, activeSheet.id) : null),
+    [monthlySales, activeSheet]
   );
 
   const filteredRecords = useMemo(() => {
@@ -91,6 +101,11 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
     return Array.from(byDay.values()).sort((a, b) => Number(a.day) - Number(b.day));
   }, [activeSheet]);
 
+  const openAddModal = () => {
+    setFormPaymentStatus(isDecemberSheet ? 'pending' : 'received');
+    setAddOpen(true);
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeSheet || !formItem.trim()) return;
@@ -106,6 +121,7 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
         netAmount,
         ratio: listPrice && listPrice > 0 ? netAmount / listPrice : null,
         note: formNote.trim() || undefined,
+        paymentStatus: isDecemberSheet ? formPaymentStatus : 'received',
       },
       deductGame || undefined
     );
@@ -114,6 +130,7 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
     setFormNetAmount('');
     setFormNote('');
     setDeductGame('');
+    setFormPaymentStatus(isDecemberSheet ? 'pending' : 'received');
     setAddOpen(false);
   };
 
@@ -155,7 +172,7 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => setAddOpen(true)}
+            onClick={openAddModal}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#A81B33] hover:bg-[#8E162B] text-white text-xs font-bold shadow-sm"
           >
             <Plus className="w-4 h-4" /> Yeni Satış Ekle
@@ -166,6 +183,12 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {(['Dolap', 'Gardrops', 'Sahibinden'] as SalesChannel[]).map((ch) => {
             const c = computed.byChannel[ch];
+            const chPending =
+              ch === 'Dolap'
+                ? pendingStats?.dolap || 0
+                : ch === 'Gardrops'
+                ? pendingStats?.gardrops || 0
+                : pendingStats?.sahibinden || 0;
             return (
               <div
                 key={ch}
@@ -192,6 +215,11 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
                     Liste: {formatTry(c.listTotal)} ({formatPct(c.ratio)})
                   </div>
                 )}
+                {isDecemberSheet && chPending > 0 && (
+                  <div className="mt-1 text-[11px] font-bold text-amber-700 tabular-nums">
+                    Bekleyen: {formatTryExact(chPending)}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -211,6 +239,11 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
             {computed.totalListPrice > 0 && (
               <div className="text-[11px] text-slate-300 tabular-nums">
                 Liste: {formatTry(computed.totalListPrice)} ({formatPct(computed.overallRatio)})
+              </div>
+            )}
+            {isDecemberSheet && pendingStats && pendingStats.total > 0 && (
+              <div className="mt-1 text-[11px] font-bold text-amber-300 tabular-nums">
+                Gelecek Para: {formatTryExact(pendingStats.total)} ({pendingStats.pendingCount} bekliyor)
               </div>
             )}
           </div>
@@ -304,54 +337,90 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
                   {activeSheet.dataSourceType === 'bank' ? 'Yöntem' : 'Liste Fiyatı'}
                 </th>
                 <th className="px-4 py-3 text-right">Cebime Giren (TL)</th>
+                {isDecemberSheet && <th className="px-4 py-3 text-center">Ödeme Durumu</th>}
                 <th className="px-4 py-3 text-right">Oran / Not</th>
                 <th className="px-4 py-3 text-right">Sil</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredRecords.map((rec) => (
-                <tr key={rec.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2.5">
-                    <StatusBadge
-                      label={rec.channel}
-                      tone={
-                        rec.channel === 'Dolap'
-                          ? 'crimson'
-                          : rec.channel === 'Gardrops'
-                          ? 'amber'
-                          : 'navy'
-                      }
-                    />
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-slate-700">{rec.day}</td>
-                  <td className="px-4 py-2.5 font-bold text-slate-900">{rec.item}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
-                    {activeSheet.dataSourceType === 'bank'
-                      ? rec.method || '—'
-                      : rec.listPrice
-                      ? formatTry(rec.listPrice)
-                      : '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-extrabold text-emerald-700 tabular-nums">
-                    {rec.netAmount !== null && rec.netAmount !== undefined
-                      ? formatTryExact(rec.netAmount)
-                      : '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-right text-slate-500">
-                    {rec.ratio ? formatPct(rec.ratio) : rec.note || '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => onDeleteSaleRecord(activeSheet.id, rec.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
-                      title="Kaydı sil"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {filteredRecords.map((rec) => {
+                const isPending = rec.paymentStatus === 'pending';
+                return (
+                  <tr key={rec.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-2.5">
+                      <StatusBadge
+                        label={rec.channel}
+                        tone={
+                          rec.channel === 'Dolap'
+                            ? 'crimson'
+                            : rec.channel === 'Gardrops'
+                            ? 'amber'
+                            : 'navy'
+                        }
+                      />
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-slate-700">{rec.day}</td>
+                    <td className="px-4 py-2.5 font-bold text-slate-900">{rec.item}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">
+                      {activeSheet.dataSourceType === 'bank'
+                        ? rec.method || '—'
+                        : rec.listPrice
+                        ? formatTry(rec.listPrice)
+                        : '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-extrabold text-emerald-700 tabular-nums">
+                      {rec.netAmount !== null && rec.netAmount !== undefined
+                        ? formatTryExact(rec.netAmount)
+                        : '—'}
+                    </td>
+                    {isDecemberSheet && (
+                      <td className="px-4 py-2.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => onToggleSalePaymentStatus(activeSheet.id, rec.id)}
+                          title={
+                            isPending
+                              ? 'Ödeme geldiyse tıklayın'
+                              : 'Bekliyor olarak işaretlemek için tıklayın'
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            isPending
+                              ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {isPending ? (
+                            <>
+                              <Clock className="w-3 h-3 shrink-0" />
+                              <span className="tabular-nums">
+                                {formatTryExact(rec.netAmount)} bekliyor
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="w-3 h-3 shrink-0" />
+                              <span>Geldi</span>
+                            </>
+                          )}
+                        </button>
+                      </td>
+                    )}
+                    <td className="px-4 py-2.5 text-right text-slate-500">
+                      {rec.ratio ? formatPct(rec.ratio) : rec.note || '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSaleRecord(activeSheet.id, rec.id)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                        title="Kaydı sil"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -446,6 +515,40 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
               ))}
             </select>
           </div>
+          {isDecemberSheet && (
+            <div>
+              <label className="block font-bold text-slate-700 mb-1.5">Ödeme Durumu</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFormPaymentStatus('pending')}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border font-bold transition-colors ${
+                    formPaymentStatus === 'pending'
+                      ? 'bg-amber-50 border-amber-400 text-amber-900 ring-1 ring-amber-400'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Bekliyor</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormPaymentStatus('received')}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border font-bold transition-colors ${
+                    formPaymentStatus === 'received'
+                      ? 'bg-emerald-50 border-emerald-400 text-emerald-800 ring-1 ring-emerald-400'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Geldi</span>
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Bekliyor seçiliyse tutar Kontrol Paneli ve Finans ekranındaki Gelecek Oyun Parası toplamına otomatik eklenir.
+              </p>
+            </div>
+          )}
           <div>
             <label className="block font-bold text-slate-700 mb-1">Not (Opsiyonel)</label>
             <input
