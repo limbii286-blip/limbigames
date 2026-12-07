@@ -21,11 +21,17 @@ interface MonthlySalesViewProps {
   onAddSaleRecord: (
     monthId: string,
     record: Omit<MonthlySaleRecord, 'id'>,
-    deductFromInventory?: string
+    deductItems?: Array<{ game: string; qty: number }>
   ) => Promise<void>;
   onDeleteSaleRecord: (monthId: string, recordId: string) => Promise<void>;
   onToggleSalePaymentStatus: (monthId: string, recordId: string) => void;
   inventoryGameNames: string[];
+}
+
+interface SaleRowInput {
+  id: string;
+  game: string;
+  qty: number;
 }
 
 export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
@@ -49,12 +55,14 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
   const [addOpen, setAddOpen] = useState(false);
   const [formChannel, setFormChannel] = useState<SalesChannel>('Dolap');
   const [formDay, setFormDay] = useState(String(new Date().getDate()));
-  const [formItem, setFormItem] = useState('');
+  const [saleRows, setSaleRows] = useState<SaleRowInput[]>([
+    { id: 'sale-row-1', game: '', qty: 1 },
+  ]);
   const [formListPrice, setFormListPrice] = useState('');
   const [formNetAmount, setFormNetAmount] = useState('');
   const [formNote, setFormNote] = useState('');
   const [formPaymentStatus, setFormPaymentStatus] = useState<'pending' | 'received'>('pending');
-  const [deductGame, setDeductGame] = useState('');
+  const [autoDeductInventory, setAutoDeductInventory] = useState(true);
 
   const activeSheet = useMemo(
     () => orderedSheets.find((s) => s.id === selectedId) || orderedSheets[0],
@@ -101,6 +109,39 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
     return Array.from(byDay.values()).sort((a, b) => Number(a.day) - Number(b.day));
   }, [activeSheet]);
 
+  const inventoryNameSet = useMemo(() => new Set(inventoryGameNames), [inventoryGameNames]);
+
+  const totalModalGames = useMemo(
+    () => saleRows.reduce((s, r) => s + (r.game.trim() ? Math.max(1, Math.floor(r.qty) || 1) : 0), 0),
+    [saleRows]
+  );
+
+  const matchedDeductItems = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of saleRows) {
+      const name = r.game.trim();
+      if (!name || !inventoryNameSet.has(name)) continue;
+      const qty = Math.max(1, Math.floor(Number(r.qty) || 1));
+      map.set(name, (map.get(name) || 0) + qty);
+    }
+    return Array.from(map.entries()).map(([game, qty]) => ({ game, qty }));
+  }, [saleRows, inventoryNameSet]);
+
+  const handleAddSaleRow = () => {
+    setSaleRows((prev) => [
+      ...prev,
+      { id: `sale-row-${Date.now()}-${prev.length + 1}`, game: '', qty: 1 },
+    ]);
+  };
+
+  const handleRemoveSaleRow = (id: string) => {
+    setSaleRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : prev));
+  };
+
+  const handleUpdateSaleRow = (id: string, patch: Partial<Pick<SaleRowInput, 'game' | 'qty'>>) => {
+    setSaleRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
   const openAddModal = () => {
     setFormPaymentStatus(isDecemberSheet ? 'pending' : 'received');
     setAddOpen(true);
@@ -108,28 +149,42 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSheet || !formItem.trim()) return;
+    if (!activeSheet) return;
+    const validRows = saleRows
+      .map((r) => ({
+        game: r.game.trim(),
+        qty: Math.max(1, Math.floor(Number(r.qty) || 1)),
+      }))
+      .filter((r) => r.game.length > 0);
+    if (validRows.length === 0) return;
+
+    const itemLabel = validRows
+      .map((r) => (r.qty > 1 ? `${r.game} (x${r.qty})` : r.game))
+      .join(' + ');
+    const totalGameCount = validRows.reduce((s, r) => s + r.qty, 0);
     const netAmount = Number(formNetAmount) || 0;
     const listPrice = formListPrice ? Number(formListPrice) : null;
+
     await onAddSaleRecord(
       activeSheet.id,
       {
         channel: formChannel,
         day: formDay.trim() || '1',
-        item: formItem.trim(),
+        item: itemLabel,
         listPrice,
         netAmount,
         ratio: listPrice && listPrice > 0 ? netAmount / listPrice : null,
         note: formNote.trim() || undefined,
         paymentStatus: isDecemberSheet ? formPaymentStatus : 'received',
+        gameCount: totalGameCount > 1 ? totalGameCount : undefined,
       },
-      deductGame || undefined
+      autoDeductInventory && matchedDeductItems.length > 0 ? matchedDeductItems : undefined
     );
-    setFormItem('');
+    setSaleRows([{ id: 'sale-row-1', game: '', qty: 1 }]);
     setFormListPrice('');
     setFormNetAmount('');
     setFormNote('');
-    setDeductGame('');
+    setAutoDeductInventory(true);
     setFormPaymentStatus(isDecemberSheet ? 'pending' : 'received');
     setAddOpen(false);
   };
@@ -458,16 +513,63 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
             </div>
           </div>
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Oyun / İşlem</label>
-            <input
-              type="text"
-              required
-              list="inv-games-list"
-              value={formItem}
-              onChange={(e) => setFormItem(e.target.value)}
-              placeholder="Örn: Catan"
-              className="w-full px-3 py-2 rounded-xl border border-slate-300"
-            />
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="font-bold text-slate-700">
+                Oyunlar {totalModalGames > 1 ? `(${totalModalGames} adet)` : ''}
+              </label>
+              <button
+                type="button"
+                onClick={handleAddSaleRow}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1D3A]/10 hover:bg-[#0B1D3A]/15 text-[#0B1D3A] font-bold text-[11px] transition-colors"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Oyun Ekle</span>
+              </button>
+            </div>
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
+              {saleRows.map((row, idx) => (
+                <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
+                  <div className="col-span-8">
+                    <input
+                      type="text"
+                      required={idx === 0}
+                      list="inv-games-list"
+                      value={row.game}
+                      onChange={(e) => handleUpdateSaleRow(row.id, { game: e.target.value })}
+                      placeholder={idx === 0 ? 'Örn: Catan (Replica)' : `Oyun ${idx + 1}`}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <input
+                      type="number"
+                      min="1"
+                      max="99"
+                      value={row.qty}
+                      onChange={(e) =>
+                        handleUpdateSaleRow(row.id, {
+                          qty: Math.max(1, Math.floor(Number(e.target.value) || 1)),
+                        })
+                      }
+                      aria-label="Adet"
+                      title="Adet"
+                      className="w-full px-2 py-2 rounded-xl border border-slate-300 text-center font-bold tabular-nums"
+                    />
+                  </div>
+                  <div className="col-span-1 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={saleRows.length <= 1}
+                      onClick={() => handleRemoveSaleRow(row.id)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 disabled:pointer-events-none"
+                      title="Satırı kaldır"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
             <datalist id="inv-games-list">
               {inventoryGameNames.map((g) => (
                 <option key={g} value={g} />
@@ -476,7 +578,9 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Satış / Liste Fiyatı (TL)</label>
+              <label className="block font-bold text-slate-700 mb-1">
+                {totalModalGames > 1 ? 'Toplam Satış / Liste Fiyatı (TL)' : 'Satış / Liste Fiyatı (TL)'}
+              </label>
               <input
                 type="number"
                 value={formListPrice}
@@ -486,7 +590,9 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Cebime Giren (TL)</label>
+              <label className="block font-bold text-slate-700 mb-1">
+                {totalModalGames > 1 ? 'Toplam Cebime Giren (TL)' : 'Cebime Giren (TL)'}
+              </label>
               <input
                 type="number"
                 required
@@ -498,22 +604,23 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
               />
             </div>
           </div>
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">
-              Envanterden 1 Adet Düş (Opsiyonel)
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1">
+            <label className="flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoDeductInventory}
+                onChange={(e) => setAutoDeductInventory(e.target.checked)}
+                className="rounded border-slate-300 text-[#0B1D3A] focus:ring-[#0B1D3A]"
+              />
+              <span>Envanterde eşleşen oyunları stoktan düş</span>
             </label>
-            <select
-              value={deductGame}
-              onChange={(e) => setDeductGame(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
-            >
-              <option value="">Stoktan düşme</option>
-              {inventoryGameNames.map((g) => (
-                <option key={g} value={g}>
-                  {g} (-1 adet)
-                </option>
-              ))}
-            </select>
+            {autoDeductInventory && (
+              <p className="text-[11px] text-slate-500 pl-6">
+                {matchedDeductItems.length > 0
+                  ? `Düşülecek: ${matchedDeductItems.map((d) => `${d.game} (-${d.qty})`).join(', ')}`
+                  : 'Listeden oyun seçildiğinde adet kadar stoktan düşülür.'}
+              </p>
+            )}
           </div>
           {isDecemberSheet && (
             <div>

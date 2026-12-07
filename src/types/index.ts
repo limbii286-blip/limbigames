@@ -104,6 +104,7 @@ export interface MonthlySaleRecord {
   ratio?: number | null;
   note?: string;
   paymentStatus?: 'pending' | 'received';
+  gameCount?: number;
 }
 
 export interface MonthlySalesSheet {

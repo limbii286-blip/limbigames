@@ -190,7 +190,10 @@ export function computeMonthlySheet(sheet: MonthlySalesSheet): MonthlySheetCompu
     const netTotal = rows.reduce((s, r) => s + (Number(r.netAmount) || 0), 0);
     const listTotal = rows.reduce((s, r) => s + (Number(r.listPrice) || 0), 0);
     const overrideCount = sheet.channelGameCountOverrides?.[ch];
-    const gameCount = overrideCount !== undefined ? overrideCount : rows.length;
+    const gameCount =
+      overrideCount !== undefined
+        ? overrideCount
+        : rows.reduce((s, r) => s + (Number(r.gameCount) || 1), 0);
     const ratio = listTotal > 0 ? netTotal / listTotal : 0;
 
     byChannel[ch] = {

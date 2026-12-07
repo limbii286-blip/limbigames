@@ -335,7 +335,7 @@ export function ProtectedDashboard() {
   const handleAddSaleRecord = async (
     monthId: string,
     record: Omit<MonthlySaleRecord, 'id'>,
-    deductGame?: string
+    deductItems?: Array<{ game: string; qty: number }>
   ) => {
     if (!snapshotRef.current) return;
     const cur = snapshotRef.current;
@@ -345,21 +345,22 @@ export function ProtectedDashboard() {
     );
 
     let nextInventory = cur.inventory;
-    if (deductGame) {
-      let deducted = false;
-      nextInventory = cur.inventory.map((item) => {
-        if (!deducted && item.game === deductGame && item.qty > 0) {
-          deducted = true;
-          const unitEst = item.qty > 0 ? item.estimatedRevenue / item.qty : 0;
-          const newQty = item.qty - 1;
-          return {
-            ...item,
-            qty: newQty,
-            estimatedRevenue: Math.max(0, Math.round(unitEst * newQty)),
-          };
+    if (deductItems && deductItems.length > 0) {
+      nextInventory = cur.inventory.map((item) => ({ ...item }));
+      for (const d of deductItems) {
+        let remaining = Math.max(0, Math.floor(Number(d.qty) || 0));
+        if (remaining <= 0) continue;
+        for (const invItem of nextInventory) {
+          if (remaining <= 0) break;
+          if (invItem.game === d.game && invItem.qty > 0) {
+            const take = Math.min(invItem.qty, remaining);
+            const unitEst = invItem.qty > 0 ? invItem.estimatedRevenue / invItem.qty : 0;
+            invItem.qty -= take;
+            invItem.estimatedRevenue = Math.max(0, Math.round(unitEst * invItem.qty));
+            remaining -= take;
+          }
         }
-        return item;
-      });
+      }
     }
 
     await persistSnapshot({ ...cur, monthlySales: nextMonthly, inventory: nextInventory });
