@@ -506,7 +506,12 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
                     <td className="px-4 py-2.5 text-right">
                       <button
                         type="button"
-                        onClick={() => onDeleteSaleRecord(activeSheet.id, rec.id)}
+                        onClick={() => {
+                          const ok = window.confirm(
+                            `"${rec.item}" satış kaydını silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz.`
+                          );
+                          if (ok) onDeleteSaleRecord(activeSheet.id, rec.id);
+                        }}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
                         title="Kaydı sil"
                       >
