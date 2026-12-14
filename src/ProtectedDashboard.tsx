@@ -1,5 +1,14 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { CheckCircle2, Lock, X } from 'lucide-react';
 import { auth } from './firebase';
@@ -11,7 +20,9 @@ import {
   InvoicesAndCostsState,
   ListingItem,
   MonthlySaleRecord,
+  MonthlySalesSheet,
   NavRoute,
+  PendingEmailSale,
   PortalProfile,
   PortalSnapshot,
   ProfitAnalysisState,
@@ -142,6 +153,22 @@ export function ProtectedDashboard() {
       })
       .catch(() => {});
 
+    return () => unsub();
+  }, []);
+
+  // Mailden gelen (Gmail Apps Script) onay bekleyen satışlar
+  const [pendingEmailSales, setPendingEmailSales] = useState<PendingEmailSale[]>([]);
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, 'portal_email_sales'), where('status', '==', 'pending')),
+      (qs) => {
+        const list = qs.docs
+          .map((d) => ({ ...(d.data() as Omit<PendingEmailSale, 'id'>), id: d.id }))
+          .sort((a, b) => (a.receivedAt || '').localeCompare(b.receivedAt || ''));
+        setPendingEmailSales(list);
+      },
+      () => setPendingEmailSales([])
+    );
     return () => unsub();
   }, []);
 
@@ -341,7 +368,24 @@ export function ProtectedDashboard() {
     if (!snapshotRef.current) return;
     const cur = snapshotRef.current;
     const created: MonthlySaleRecord = { ...record, id: `${monthId}-${Date.now()}` };
-    const nextMonthly = cur.monthlySales.map((m) =>
+    let baseMonthly = cur.monthlySales;
+    if (!baseMonthly.some((m) => m.id === monthId)) {
+      const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+      const [yStr, mStr] = monthId.split('-');
+      const monthName = MONTHS_TR[Number(mStr) - 1] || mStr;
+      const newSheet: MonthlySalesSheet = {
+        id: monthId,
+        monthName,
+        year: Number(yStr),
+        title: `${monthName} ${yStr} Satışları`,
+        dataSourceType: 'sales_log',
+        sourceLabel: 'Panel satış kayıtları',
+        bannerNote: '',
+        records: [],
+      };
+      baseMonthly = [...baseMonthly, newSheet];
+    }
+    const nextMonthly = baseMonthly.map((m) =>
       m.id === monthId ? { ...m, records: [...m.records, created] } : m
     );
 
@@ -380,6 +424,29 @@ export function ProtectedDashboard() {
 
     await persistSnapshot({ ...cur, monthlySales: nextMonthly, inventory: nextInventory });
     notify(`Satış kaydı (${record.item}) eklendi.`);
+  };
+
+  const handleApproveEmailSale = async (
+    emailSaleId: string,
+    monthId: string,
+    record: Omit<MonthlySaleRecord, 'id'>,
+    deductItems?: Array<{ game: string; qty: number; location?: InventoryLocation }>
+  ) => {
+    await handleAddSaleRecord(monthId, record, deductItems);
+    try {
+      await updateDoc(doc(db, 'portal_email_sales', emailSaleId), { status: 'approved' });
+    } catch {
+      notify('Satış eklendi ama mail kaydı güncellenemedi.');
+    }
+  };
+
+  const handleDismissEmailSale = async (emailSaleId: string) => {
+    try {
+      await updateDoc(doc(db, 'portal_email_sales', emailSaleId), { status: 'dismissed' });
+      notify('Mail satışı yoksayıldı.');
+    } catch {
+      notify('Mail kaydı güncellenemedi.');
+    }
   };
 
   const handleDeleteSaleRecord = async (monthId: string, recordId: string) => {
@@ -454,6 +521,7 @@ export function ProtectedDashboard() {
         totalInventoryQty={invSummary.totalQty}
         listingsCount={snapshot.listings.length}
         invoicesCount={snapshot.invoicesAndCosts.invoices.length}
+        pendingEmailCount={pendingEmailSales.length}
         sakaryaQty={invSummary.sakaryaQty}
         izmirQty={invSummary.izmirQty}
         mobileOpen={mobileMenuOpen}
@@ -477,7 +545,7 @@ export function ProtectedDashboard() {
           onNotify={notify}
         />
 
-        <main className="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-8 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-3.5 sm:p-6 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-[1600px] w-full mx-auto">
           <div key={activeRoute} className="limbi-view-enter">
             <Suspense
               fallback={
@@ -531,6 +599,9 @@ export function ProtectedDashboard() {
               <MonthlySalesView
                 monthlySales={snapshot.monthlySales}
                 inventory={snapshot.inventory}
+                pendingEmailSales={pendingEmailSales}
+                onApproveEmailSale={handleApproveEmailSale}
+                onDismissEmailSale={handleDismissEmailSale}
                 onAddSaleRecord={handleAddSaleRecord}
                 onDeleteSaleRecord={handleDeleteSaleRecord}
                 onToggleSalePaymentStatus={handleToggleSalePaymentStatus}

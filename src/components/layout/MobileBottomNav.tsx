@@ -69,9 +69,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
   return (
     <nav
       aria-label="Mobil Alt Menü"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(11,29,58,0.08)] pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0B1D3A]/95 backdrop-blur-md border-t border-white/10 shadow-[0_-6px_24px_rgba(6,18,38,0.28)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 h-16">
+      <div className="grid grid-cols-5 h-14">
         {items.map((item) => {
           const Icon = item.icon;
           return (
@@ -80,11 +80,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
               type="button"
               onClick={item.onClick}
               className={`relative flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 ${
-                item.active ? 'text-[#0B1D3A] font-bold' : 'text-slate-500 font-medium'
+                item.active ? 'text-white font-bold' : 'text-slate-400 font-medium'
               }`}
             >
               {item.active && (
-                <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#C41E3A]" />
+                <span className="absolute top-0 w-8 h-0.5 rounded-full bg-amber-400" />
               )}
               <Icon className="w-5 h-5" />
               <span className="text-[10.5px] leading-none truncate max-w-[68px]">

@@ -18,6 +18,16 @@
     touch-action: manipulation;
   }
 
+  html {
+    background-color: #0B1D3A;
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      background-color: #F1F5F9;
+    }
+  }
+
   body {
     background-color: #F1F5F9;
     color: #0F172A;

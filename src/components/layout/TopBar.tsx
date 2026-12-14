@@ -356,21 +356,22 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
   return (
     <>
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <header className="sticky top-0 z-20 bg-[#0B1D3A]/95 lg:bg-white/95 backdrop-blur-md border-b border-white/10 lg:border-slate-200/90 pt-[env(safe-area-inset-top)] lg:pt-0">
+        <div className="px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileMenu}
-            className="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 hover:bg-slate-100"
+            className="lg:hidden p-2 -ml-1 rounded-xl text-white/90 hover:bg-white/10"
             aria-label="Menüyü aç"
           >
             <Menu className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold text-[#0B1D3A] tracking-tight truncate">
+            <h1 className="text-sm sm:text-base font-extrabold text-white lg:text-[#0B1D3A] tracking-tight truncate">
               {routeTitle}
             </h1>
-            <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-500">
+            <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-300 lg:text-slate-500">
               <Calendar className="w-3 h-3" />
               <span>{formattedDate}</span>
               <span>·</span>
@@ -384,9 +385,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-600 text-xs font-medium transition-colors border border-slate-200/70"
+            className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 lg:bg-slate-100 lg:hover:bg-slate-200/80 lg:text-slate-600 lg:border-slate-200/70 text-xs font-medium transition-colors"
           >
-            <Search className="w-3.5 h-3.5 text-slate-500" />
+            <Search className="w-3.5 h-3.5 text-slate-200 lg:text-slate-500" />
             <span className="hidden md:inline">Oyun, ilan, fiyat ara...</span>
             <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono bg-white rounded border border-slate-200 text-slate-400">
               ⌘K
@@ -429,12 +430,12 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
             <button
               type="button"
               onClick={() => setNotifOpen((o) => !o)}
-              className="relative p-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 transition-colors"
+              className="relative p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white lg:bg-slate-100 lg:hover:bg-slate-200/80 lg:text-slate-700 transition-colors"
               aria-label="Bildirimler"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#A81B33] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#A81B33] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#0B1D3A] lg:ring-white">
                   {unreadCount}
                 </span>
               )}
@@ -495,12 +496,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           <button
             type="button"
             onClick={onLogout}
-            className="hidden sm:inline-flex p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-[#A81B33] transition-colors"
+            className="hidden sm:inline-flex p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white lg:bg-slate-100 lg:hover:bg-red-50 lg:text-slate-600 lg:hover:text-[#A81B33] transition-colors"
             title="Çıkış Yap"
             aria-label="Çıkış Yap"
           >
             <LogOut className="w-4 h-4" />
           </button>
+        </div>
         </div>
       </header>
 
