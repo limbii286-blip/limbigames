@@ -14,6 +14,7 @@ import { CheckCircle2, Lock, X } from 'lucide-react';
 import { auth } from './firebase';
 import { db } from './firestoreClient';
 import {
+  DeductedInventoryItem,
   FinanceState,
   InventoryItem,
   InventoryLocation,
@@ -367,7 +368,54 @@ export function ProtectedDashboard() {
   ) => {
     if (!snapshotRef.current) return;
     const cur = snapshotRef.current;
-    const created: MonthlySaleRecord = { ...record, id: `${monthId}-${Date.now()}` };
+
+    let nextInventory = cur.inventory;
+    const actualDeducted: DeductedInventoryItem[] = [];
+
+    if (deductItems && deductItems.length > 0) {
+      nextInventory = cur.inventory.map((item) => ({ ...item }));
+      for (const d of deductItems) {
+        let remaining = Math.max(0, Math.floor(Number(d.qty) || 0));
+        if (remaining <= 0) continue;
+
+        const deductPass = (matchLocation?: InventoryLocation) => {
+          for (const invItem of nextInventory) {
+            if (remaining <= 0) break;
+            if (
+              invItem.game === d.game &&
+              invItem.qty > 0 &&
+              (!matchLocation || invItem.location === matchLocation)
+            ) {
+              const take = Math.min(invItem.qty, remaining);
+              const unitEst = invItem.qty > 0 ? invItem.estimatedRevenue / invItem.qty : 0;
+              invItem.qty -= take;
+              invItem.estimatedRevenue = Math.max(0, Math.round(unitEst * invItem.qty));
+              remaining -= take;
+              actualDeducted.push({
+                inventoryId: invItem.id,
+                game: invItem.game,
+                location: invItem.location,
+                qty: take,
+                unitEstimatedRevenue: Math.round(unitEst),
+              });
+            }
+          }
+        };
+
+        if (d.location) {
+          deductPass(d.location);
+        }
+        if (remaining > 0) {
+          deductPass();
+        }
+      }
+    }
+
+    const created: MonthlySaleRecord = {
+      ...record,
+      id: `${monthId}-${Date.now()}`,
+      ...(actualDeducted.length > 0 ? { deductedItems: actualDeducted } : {}),
+    };
     let baseMonthly = cur.monthlySales;
     if (!baseMonthly.some((m) => m.id === monthId)) {
       const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -388,39 +436,6 @@ export function ProtectedDashboard() {
     const nextMonthly = baseMonthly.map((m) =>
       m.id === monthId ? { ...m, records: [...m.records, created] } : m
     );
-
-    let nextInventory = cur.inventory;
-    if (deductItems && deductItems.length > 0) {
-      nextInventory = cur.inventory.map((item) => ({ ...item }));
-      for (const d of deductItems) {
-        let remaining = Math.max(0, Math.floor(Number(d.qty) || 0));
-        if (remaining <= 0) continue;
-
-        const deductPass = (matchLocation?: InventoryLocation) => {
-          for (const invItem of nextInventory) {
-            if (remaining <= 0) break;
-            if (
-              invItem.game === d.game &&
-              invItem.qty > 0 &&
-              (!matchLocation || invItem.location === matchLocation)
-            ) {
-              const take = Math.min(invItem.qty, remaining);
-              const unitEst = invItem.qty > 0 ? invItem.estimatedRevenue / invItem.qty : 0;
-              invItem.qty -= take;
-              invItem.estimatedRevenue = Math.max(0, Math.round(unitEst * invItem.qty));
-              remaining -= take;
-            }
-          }
-        };
-
-        if (d.location) {
-          deductPass(d.location);
-        }
-        if (remaining > 0) {
-          deductPass();
-        }
-      }
-    }
 
     await persistSnapshot({ ...cur, monthlySales: nextMonthly, inventory: nextInventory });
     notify(`Satış kaydı (${record.item}) eklendi.`);
@@ -449,14 +464,61 @@ export function ProtectedDashboard() {
     }
   };
 
-  const handleDeleteSaleRecord = async (monthId: string, recordId: string) => {
+  const handleDeleteSaleRecord = async (
+    monthId: string,
+    recordId: string,
+    restoreInventory = true
+  ) => {
     if (!snapshotRef.current) return;
     const cur = snapshotRef.current;
+    const targetSheet = cur.monthlySales.find((m) => m.id === monthId);
+    const targetRecord = targetSheet?.records.find((r) => r.id === recordId);
+
     const nextMonthly = cur.monthlySales.map((m) =>
       m.id === monthId ? { ...m, records: m.records.filter((r) => r.id !== recordId) } : m
     );
-    await persistSnapshot({ ...cur, monthlySales: nextMonthly });
-    notify('Satış kaydı silindi.');
+
+    let nextInventory = cur.inventory;
+    const restoredLabels: string[] = [];
+
+    if (
+      restoreInventory &&
+      targetRecord?.deductedItems &&
+      targetRecord.deductedItems.length > 0
+    ) {
+      nextInventory = cur.inventory.map((item) => ({ ...item }));
+      for (const d of targetRecord.deductedItems) {
+        const idx = nextInventory.findIndex(
+          (item) =>
+            item.id === d.inventoryId ||
+            (item.game === d.game && item.location === d.location)
+        );
+        const addEst = Math.max(0, Math.round((Number(d.unitEstimatedRevenue) || 0) * d.qty));
+        if (idx >= 0) {
+          nextInventory[idx].qty += d.qty;
+          nextInventory[idx].estimatedRevenue = Math.max(
+            0,
+            Math.round(nextInventory[idx].estimatedRevenue + addEst)
+          );
+        } else {
+          nextInventory.push({
+            id: d.inventoryId,
+            location: d.location,
+            game: d.game,
+            qty: d.qty,
+            estimatedRevenue: addEst,
+          });
+        }
+        restoredLabels.push(`${d.game} (+${d.qty} · ${d.location})`);
+      }
+    }
+
+    await persistSnapshot({ ...cur, monthlySales: nextMonthly, inventory: nextInventory });
+    notify(
+      restoredLabels.length > 0
+        ? `Satış iptal edildi ve stok geri eklendi: ${restoredLabels.join(', ')}`
+        : 'Satış kaydı silindi.'
+    );
   };
 
   const handleToggleSalePaymentStatus = async (monthId: string, recordId: string) => {

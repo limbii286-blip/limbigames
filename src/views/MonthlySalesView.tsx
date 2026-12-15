@@ -14,6 +14,7 @@ import {
   InventoryLocation,
   MonthlySaleRecord,
   MonthlySalesSheet,
+  PendingEmailSale,
   SalesChannel,
 } from '../types';
 import { computeMonthlySheet, computePendingSalesFromMonthly } from '../utils/calculations';
@@ -21,16 +22,25 @@ import { formatPct, formatTry, formatTryExact } from '../utils/format';
 import { Modal } from '../components/common/Modal';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ChartTooltip } from '../components/common/ChartTooltip';
+import { EmailSalesInboxCard } from '../components/sales/EmailSalesInboxCard';
 
 interface MonthlySalesViewProps {
   monthlySales: MonthlySalesSheet[];
   inventory: InventoryItem[];
+  pendingEmailSales?: PendingEmailSale[];
+  onApproveEmailSale?: (
+    emailSaleId: string,
+    monthId: string,
+    record: Omit<MonthlySaleRecord, 'id'>,
+    deductItems?: Array<{ game: string; qty: number; location?: InventoryLocation }>
+  ) => Promise<void>;
+  onDismissEmailSale?: (emailSaleId: string) => Promise<void>;
   onAddSaleRecord: (
     monthId: string,
     record: Omit<MonthlySaleRecord, 'id'>,
     deductItems?: Array<{ game: string; qty: number; location?: InventoryLocation }>
   ) => Promise<void>;
-  onDeleteSaleRecord: (monthId: string, recordId: string) => Promise<void>;
+  onDeleteSaleRecord: (monthId: string, recordId: string, restoreInventory?: boolean) => Promise<void>;
   onToggleSalePaymentStatus: (monthId: string, recordId: string) => void;
   inventoryGameNames: string[];
 }
@@ -45,6 +55,9 @@ interface SaleRowInput {
 export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
   monthlySales,
   inventory,
+  pendingEmailSales = [],
+  onApproveEmailSale,
+  onDismissEmailSale,
   onAddSaleRecord,
   onDeleteSaleRecord,
   onToggleSalePaymentStatus,
@@ -235,6 +248,17 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Email Sales Approval Queue */}
+      {pendingEmailSales.length > 0 && onApproveEmailSale && onDismissEmailSale && (
+        <EmailSalesInboxCard
+          pendingSales={pendingEmailSales}
+          inventory={inventory}
+          inventoryGameNames={inventoryGameNames}
+          onApproveSale={onApproveEmailSale}
+          onDismissSale={onDismissEmailSale}
+        />
+      )}
+
       {/* Month Pills */}
       <div className="bg-white rounded-2xl border border-slate-200 p-3 flex items-center gap-2 overflow-x-auto no-scrollbar">
         <Calendar className="w-4 h-4 text-slate-400 shrink-0 ml-1" />
@@ -507,10 +531,18 @@ export const MonthlySalesView: React.FC<MonthlySalesViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const ok = window.confirm(
-                            `"${rec.item}" satış kaydını silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz.`
+                          const hasDeducted = Boolean(
+                            rec.deductedItems && rec.deductedItems.length > 0
                           );
-                          if (ok) onDeleteSaleRecord(activeSheet.id, rec.id);
+                          const stockLines = hasDeducted
+                            ? `\n\nİade edilecek stok:\n${rec.deductedItems!
+                                .map((d) => `• ${d.game} (+${d.qty} adet · ${d.location})`)
+                                .join('\n')}`
+                            : '';
+                          const ok = window.confirm(
+                            `"${rec.item}" satış kaydını iptal etmek / silmek istediğinize emin misiniz?${stockLines}\n\nBu işlem geri alınamaz.`
+                          );
+                          if (ok) onDeleteSaleRecord(activeSheet.id, rec.id, hasDeducted);
                         }}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
                         title="Kaydı sil"

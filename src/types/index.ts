@@ -92,6 +92,14 @@ export interface ChannelPricingRow {
   marketPrice: string;
 }
 
+export interface DeductedInventoryItem {
+  inventoryId: string;
+  game: string;
+  location: InventoryLocation;
+  qty: number;
+  unitEstimatedRevenue: number;
+}
+
 export interface MonthlySaleRecord {
   id: string;
   channel: SalesChannel;
@@ -105,6 +113,7 @@ export interface MonthlySaleRecord {
   note?: string;
   paymentStatus?: 'pending' | 'received';
   gameCount?: number;
+  deductedItems?: DeductedInventoryItem[];
 }
 
 export interface MonthlySalesSheet {
@@ -180,6 +189,22 @@ export interface InvoicesAndCostsState {
   invoices: InvoiceHeader[];
   lines: InvoiceLine[];
   manualGameCosts: ManualGameCost[];
+}
+
+export interface PendingEmailSale {
+  id: string;
+  channel: SalesChannel;
+  dateIso: string; // YYYY-MM-DD
+  monthId: string; // YYYY-MM
+  day: string;
+  rawSubject: string;
+  rawSnippet?: string;
+  extractedTitle?: string;
+  listPrice?: number | null;
+  netAmount?: number | null;
+  status: 'pending' | 'approved' | 'dismissed';
+  receivedAt: string;
+  source?: string;
 }
 
 export interface PortalSnapshot {
