@@ -39,6 +39,20 @@ rules_version = '2';
 //            admin UID with strict key/type/size validation. Delete is denied.
 //            All other document IDs in portal_assets are denied.
 //
+// 3. Collection: portal_email_sales
+//    Document ID: any string (max 128 chars) (/portal_email_sales/{docId})
+//    Fields:
+//      - channel: string (required) - one of Dolap, Gardrops, Sahibinden
+//      - dateIso: string (required, max 10), monthId: string (required, max 7),
+//        day: string (required, max 2)
+//      - rawSubject: string (required, max 500), rawSnippet: string (optional, max 4000)
+//      - extractedTitle: string (optional, max 300), source: string (optional, max 200)
+//      - listPrice, netAmount: number 0..10000000 or null (optional)
+//      - status: string (required) - pending | approved | dismissed
+//      - receivedAt: string (required, max 64)
+//    Access: Get, list, create, and update permitted ONLY for the authorized
+//            admin UID with strict key/type/size validation. Delete is denied.
+//
 // All other collections, documents, and subcollections are explicitly denied.
 //
 // ===============================================================
@@ -145,6 +159,36 @@ service cloud.firestore {
     // Notification device tokens & reminder state: single-admin only.
     match /portal_notifications/config {
       allow get, create, update: if isAuthorizedAdmin();
+      allow delete: if false;
+    }
+
+    // Validate /portal_email_sales/{docId} payload structure, types, and bounds.
+    function isValidEmailSale(data) {
+      return data is map &&
+        hasOnlyAllowedFields(data, ['channel', 'dateIso', 'monthId', 'day', 'rawSubject',
+          'rawSnippet', 'extractedTitle', 'listPrice', 'netAmount', 'status', 'receivedAt', 'source']) &&
+        hasRequiredFields(data, ['channel', 'dateIso', 'monthId', 'day', 'rawSubject', 'status', 'receivedAt']) &&
+        data.channel is string && data.channel in ['Dolap', 'Gardrops', 'Sahibinden'] &&
+        data.dateIso is string && data.dateIso.size() <= 10 &&
+        data.monthId is string && data.monthId.size() <= 7 &&
+        data.day is string && data.day.size() <= 2 &&
+        data.rawSubject is string && data.rawSubject.size() <= 500 &&
+        data.status is string && data.status in ['pending', 'approved', 'dismissed'] &&
+        data.receivedAt is string && data.receivedAt.size() <= 64 &&
+        (!('rawSnippet' in data) || (data.rawSnippet is string && data.rawSnippet.size() <= 4000)) &&
+        (!('extractedTitle' in data) || (data.extractedTitle is string && data.extractedTitle.size() <= 300)) &&
+        (!('source' in data) || (data.source is string && data.source.size() <= 200)) &&
+        (!('listPrice' in data) || data.listPrice == null ||
+          (data.listPrice is number && data.listPrice >= 0 && data.listPrice <= 10000000)) &&
+        (!('netAmount' in data) || data.netAmount == null ||
+          (data.netAmount is number && data.netAmount >= 0 && data.netAmount <= 10000000));
+    }
+
+    // Email-derived sales inbox: single-admin read/create/update with schema validation.
+    match /portal_email_sales/{docId} {
+      allow get, list: if isAuthorizedAdmin();
+      allow create, update: if isAuthorizedAdmin() && docId is string && docId.size() <= 128 &&
+        isValidEmailSale(request.resource.data);
       allow delete: if false;
     }
 
