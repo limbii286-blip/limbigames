@@ -62,6 +62,7 @@ export interface FinanceState {
   otherIncome: OtherIncomeItem[];
   fixedExpenses: FixedExpenseItem[];
   creditCards: CreditCardDebt[];
+  lastRolloverCycle?: string; // YYYY-MM
 }
 
 export type InventoryLocation = 'Sakarya' | 'İzmir';

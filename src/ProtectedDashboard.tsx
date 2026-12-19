@@ -31,6 +31,7 @@ import {
 } from './types';
 import { computeInventory } from './utils/calculations';
 import { exportLimbigamesWorkbook } from './utils/excel';
+import { applyMonthlyFinanceRollover } from './utils/financeRollover';
 import { checkAndSendLocalPaymentReminders } from './utils/notifications';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopBar } from './components/layout/TopBar';
@@ -99,6 +100,7 @@ export function ProtectedDashboard() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isDirtyOrSavingRef = useRef(false);
+  const rolloverCheckedCycleRef = useRef<string | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = 'tr';
@@ -172,6 +174,22 @@ export function ProtectedDashboard() {
     );
     return () => unsub();
   }, []);
+
+  // Ayın 18'inden sonra maaş, sabit giderler ve kredi kartlarını otomatik bir sonraki aya taşı
+  useEffect(() => {
+    if (!snapshot) return;
+    const key = snapshot.finance.lastRolloverCycle || 'none';
+    if (rolloverCheckedCycleRef.current === key) return;
+    rolloverCheckedCycleRef.current = key;
+
+    const result = applyMonthlyFinanceRollover(snapshot.finance);
+    if (result.changed) {
+      rolloverCheckedCycleRef.current = result.nextFinance.lastRolloverCycle || key;
+      void persistSnapshot({ ...snapshot, finance: result.nextFinance }).then(() => {
+        notify(`Finans dönemi otomatik güncellendi: ${result.targetLabel}`);
+      });
+    }
+  }, [snapshot]);
 
   // Sadece 3, 2, 1 gün kala ve son gün olan ödenmemiş ödemeler için bildirim kontrolü
   useEffect(() => {
