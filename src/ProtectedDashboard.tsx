@@ -30,6 +30,7 @@ import {
   ChannelPricingRow,
 } from './types';
 import { computeInventory } from './utils/calculations';
+import { getWorkshopState } from './data/defaultWorkshop';
 import { exportLimbigamesWorkbook } from './utils/excel';
 import { applyMonthlyFinanceRollover } from './utils/financeRollover';
 import { checkAndSendLocalPaymentReminders } from './utils/notifications';
@@ -64,6 +65,9 @@ const BatchRoiView = lazy(() =>
 );
 const InvoicesCostView = lazy(() =>
   import('./views/InvoicesCostView').then((m) => ({ default: m.InvoicesCostView }))
+);
+const WorkshopView = lazy(() =>
+  import('./views/WorkshopView').then((m) => ({ default: m.WorkshopView }))
 );
 const SettingsView = lazy(() =>
   import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))
@@ -216,6 +220,7 @@ export function ProtectedDashboard() {
       void import('./views/ProfitAnalysisView');
       void import('./views/BatchRoiView');
       void import('./views/InvoicesCostView');
+      void import('./views/WorkshopView');
       void import('./views/SettingsView');
     };
     const w = window as Window & {
@@ -308,6 +313,11 @@ export function ProtectedDashboard() {
 
   const invSummary = useMemo(
     () => (snapshot ? computeInventory(snapshot.inventory) : { totalQty: 0, sakaryaQty: 0, izmirQty: 0 }),
+    [snapshot]
+  );
+
+  const workshopCount = useMemo(
+    () => (snapshot ? getWorkshopState(snapshot.invoicesAndCosts).items.length : 0),
     [snapshot]
   );
 
@@ -601,6 +611,7 @@ export function ProtectedDashboard() {
         totalInventoryQty={invSummary.totalQty}
         listingsCount={snapshot.listings.length}
         invoicesCount={snapshot.invoicesAndCosts.invoices.length}
+        workshopCount={workshopCount}
         pendingEmailCount={pendingEmailSales.length}
         sakaryaQty={invSummary.sakaryaQty}
         izmirQty={invSummary.izmirQty}
@@ -711,6 +722,13 @@ export function ProtectedDashboard() {
               <InvoicesCostView
                 invoicesAndCosts={snapshot.invoicesAndCosts}
                 onUpdateInvoicesAndCosts={handleUpdateInvoicesAndCosts}
+              />
+            )}
+            {activeRoute === 'workshop' && (
+              <WorkshopView
+                invoicesAndCosts={snapshot.invoicesAndCosts}
+                onUpdateInvoicesAndCosts={handleUpdateInvoicesAndCosts}
+                onNotify={notify}
               />
             )}
             {activeRoute === 'settings' && (

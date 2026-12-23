@@ -18,6 +18,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
     activeRoute === 'profit-analysis' ||
     activeRoute === 'batch-roi' ||
     activeRoute === 'invoices-costs' ||
+    activeRoute === 'workshop' ||
     activeRoute === 'channel-pricing' ||
     activeRoute === 'listings' ||
     activeRoute === 'settings';

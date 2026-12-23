@@ -136,6 +136,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       'profit-analysis': 'Maliyet & Kâr / Aylık & Satış Bazlı',
       'batch-roi': 'Sefer Yatırımları (Parti Bazlı Geri Dönüş)',
       'invoices-costs': 'Maliyet & Kâr / Fatura & Oyun Maliyeti',
+      workshop: 'Atölye · Üretim, Maliyet & Taksitler',
       'channel-pricing': 'Kanal Bazlı Satış Fiyatları',
       listings: 'İlan Metinleri (73 Oyun)',
       settings: 'Ayarlar & Yedekleme',
@@ -252,6 +253,14 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         sub: 'Board Games Corner faturaları (GEL → TL)',
         route: 'invoices-costs',
         kind: 'finance',
+      },
+      {
+        id: 'mod-workshop',
+        categoryLabel: 'Modül',
+        label: 'Atölye',
+        sub: 'Canon LBP673Cdw, Leitz laminasyon, giyotin, kuşe, toner ve taksit takibi',
+        route: 'workshop',
+        kind: 'inventory',
       },
       {
         id: 'mod-pricing',

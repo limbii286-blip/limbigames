@@ -15,6 +15,7 @@ import {
   BarChart3,
   Receipt,
   Rocket,
+  Printer,
 } from 'lucide-react';
 import { NavRoute } from '../../types';
 import { LimbiLogo } from '../brand/LimbiLogo';
@@ -26,6 +27,8 @@ interface SidebarProps {
   totalInventoryQty: number;
   listingsCount: number;
   invoicesCount: number;
+  workshopCount?: number;
+  pendingEmailCount?: number;
   sakaryaQty: number;
   izmirQty: number;
   mobileOpen: boolean;
@@ -83,6 +86,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   totalInventoryQty,
   listingsCount,
   invoicesCount,
+  workshopCount,
+  pendingEmailCount = 0,
   sakaryaQty,
   izmirQty,
   mobileOpen,
@@ -210,6 +215,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             <TrendingUp className="w-4 h-4 shrink-0" />
             <span>Aylık Satışlar</span>
           </span>
+          {pendingEmailCount > 0 && (
+            <span className="px-2 py-0.5 text-[10.5px] font-bold rounded-full bg-[#A81B33] text-white animate-pulse">
+              {pendingEmailCount} yeni
+            </span>
+          )}
         </button>
 
         {/* Maliyet & Kâr (Expandable) */}
@@ -269,6 +279,21 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             </div>
           )}
         </div>
+
+        <button
+          onClick={() => handleNav('workshop')}
+          className={navItemClass(activeRoute === 'workshop')}
+        >
+          <span className="flex items-center gap-3">
+            <Printer className="w-4 h-4 shrink-0" />
+            <span>Atölye</span>
+          </span>
+          {typeof workshopCount === 'number' && workshopCount > 0 && (
+            <span className="px-2 py-0.5 text-[10.5px] font-bold rounded-full bg-white/10 text-slate-200">
+              {workshopCount}
+            </span>
+          )}
+        </button>
 
         <button
           onClick={() => handleNav('channel-pricing')}

@@ -9,6 +9,7 @@ export type NavRoute =
   | 'profit-analysis'
   | 'batch-roi'
   | 'invoices-costs'
+  | 'workshop'
   | 'settings';
 
 export type SalesChannel = 'Dolap' | 'Gardrops' | 'Sahibinden';
@@ -186,10 +187,52 @@ export interface ManualGameCost {
   note: string;
 }
 
+export type WorkshopItemCategory = 'cihaz' | 'sarf' | 'toner' | 'diger';
+
+export type WorkshopItemStatus = 'alindi' | 'siparis' | 'planlandi';
+
+export interface WorkshopPurchaseItem {
+  id: string;
+  name: string;
+  category: WorkshopItemCategory;
+  vendor: string;
+  url?: string;
+  qty: number;
+  unitPrice: number;
+  totalPrice: number;
+  installments: number;
+  paidInstallments: number;
+  purchaseDate?: string;
+  status: WorkshopItemStatus;
+  note?: string;
+}
+
+export interface WorkshopUnitCostConfig {
+  cardsPerA4: number;
+  laminationPackPrice: number;
+  laminationPackSheets: number;
+  paperPackPrice: number;
+  paperPackSheets: number;
+  tonerSetPrice: number;
+  tonerSheetsBalanced: number;
+  tonerSheetsDark: number;
+  useDarkMode: boolean;
+  sellPricePer100Cards: number;
+  sellPricePer200Cards?: number;
+  monthlyCardTarget: number;
+}
+
+export interface WorkshopState {
+  items: WorkshopPurchaseItem[];
+  unitCostConfig: WorkshopUnitCostConfig;
+  notes: string[];
+}
+
 export interface InvoicesAndCostsState {
   invoices: InvoiceHeader[];
   lines: InvoiceLine[];
   manualGameCosts: ManualGameCost[];
+  workshop?: WorkshopState;
 }
 
 export interface PendingEmailSale {

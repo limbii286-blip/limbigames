@@ -7,6 +7,7 @@ import {
   computeInvoicesAndCosts,
   computeMonthlySheet,
 } from './calculations';
+import { getWorkshopState } from '../data/defaultWorkshop';
 
 const STYLE_HEADER = {
   fill: { patternType: 'solid', fgColor: { rgb: '0B1D3A' } },
@@ -317,6 +318,62 @@ export async function exportLimbigamesWorkbook(snapshot: PortalSnapshot): Promis
       ])
     ),
     'Sefer Yatırımları'
+  );
+
+  // 11. Atölye
+  const workshop = getWorkshopState(snapshot.invoicesAndCosts);
+  const categoryLabels: Record<string, string> = {
+    cihaz: 'Cihaz',
+    sarf: 'Sarf',
+    toner: 'Toner',
+    diger: 'Diğer',
+  };
+  const statusLabels: Record<string, string> = {
+    alindi: 'Alındı',
+    siparis: 'Sipariş',
+    planlandi: 'Planlandı',
+  };
+  XLSX.utils.book_append_sheet(
+    wb,
+    buildSheet(
+      XLSX,
+      'Limbigames — Atölye (Üretim, Maliyet & Taksitler)',
+      [
+        'Ürün',
+        'Kategori',
+        'Satıcı',
+        'Durum',
+        'Adet',
+        'Birim Fiyat (TL)',
+        'Toplam (TL)',
+        'Taksit',
+        'Aylık Taksit (TL)',
+        'Ödenen Taksit',
+        'Kalan Borç (TL)',
+        'Not',
+      ],
+      workshop.items.map((item) => {
+        const inst = Math.max(1, item.installments || 1);
+        const monthly = item.totalPrice / inst;
+        const paid = Math.min(inst, Math.max(0, item.paidInstallments || 0));
+        const remaining = inst > 1 ? Math.max(0, item.totalPrice - monthly * paid) : item.status === 'planlandi' ? item.totalPrice : 0;
+        return [
+          item.name,
+          categoryLabels[item.category] || item.category,
+          item.vendor,
+          statusLabels[item.status] || item.status,
+          item.qty,
+          Number(item.unitPrice.toFixed(2)),
+          Number(item.totalPrice.toFixed(2)),
+          inst > 1 ? `${inst} Taksit` : 'Peşin',
+          Number(monthly.toFixed(2)),
+          `${paid}/${inst}`,
+          Number(remaining.toFixed(2)),
+          item.note || '',
+        ];
+      })
+    ),
+    'Atölye'
   );
 
   XLSX.writeFile(
